@@ -67,6 +67,45 @@ export async function saveTeam(tournamentId: string, team: Team) {
   await setDoc(doc(db, 'tournaments', tournamentId, 'teams', team.id), team);
 }
 
+export async function createTeamWithParticipants(tournamentId: string, participants: [Participant, Participant], team: Team, actor: AdminIdentity) {
+  const { db } = requireFirebase();
+  const batch = writeBatch(db);
+  participants.forEach((participant) => batch.set(doc(db, 'tournaments', tournamentId, 'participants', participant.id), participant));
+  batch.set(doc(db, 'tournaments', tournamentId, 'teams', team.id), team);
+  batch.set(doc(collection(db, 'tournaments', tournamentId, 'auditLog')), {
+    actorUid: actor.uid,
+    actorName: actor.displayName,
+    action: 'team.created',
+    createdAt: serverTimestamp(),
+    payload: { teamId: team.id, displayName: team.displayName },
+  });
+  await batch.commit();
+}
+
+export async function archiveTeam(tournamentId: string, team: Team, actor: AdminIdentity) {
+  const { db } = requireFirebase();
+  const matches = await getDocs(collection(db, 'tournaments', tournamentId, 'matches'));
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'tournaments', tournamentId, 'teams', team.id), { active: false }, { merge: true });
+  team.participantIds.forEach((participantId) => {
+    batch.set(doc(db, 'tournaments', tournamentId, 'participants', participantId), { active: false }, { merge: true });
+  });
+  matches.docs.forEach((matchSnapshot) => {
+    const match = matchSnapshot.data() as Match;
+    if (match.status !== 'completed' && (match.teamAId === team.id || match.teamBId === team.id)) {
+      batch.set(matchSnapshot.ref, { status: 'cancelled', revision: (match.revision ?? 0) + 1 }, { merge: true });
+    }
+  });
+  batch.set(doc(collection(db, 'tournaments', tournamentId, 'auditLog')), {
+    actorUid: actor.uid,
+    actorName: actor.displayName,
+    action: 'team.archived',
+    createdAt: serverTimestamp(),
+    payload: { teamId: team.id, displayName: team.displayName },
+  });
+  await batch.commit();
+}
+
 export async function replaceSchedule(tournamentId: string, matches: Match[], actor: AdminIdentity) {
   const { db } = requireFirebase();
   const batch = writeBatch(db);

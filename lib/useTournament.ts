@@ -68,27 +68,40 @@ export function useTournament() {
     }
   }, [admin, bundle, isDemo]);
 
-  const addParticipant = useCallback(async (name: string) => {
+  const addTeam = useCallback(async (firstName: string, secondName: string) => {
     if (!admin) throw new Error('Нужен вход администратора');
-    const participant: Participant = { id: crypto.randomUUID(), name: name.trim(), active: true };
-    if (isDemo) setBundle((state) => ({ ...state, participants: [...state.participants, participant] }));
-    else { const { saveParticipant } = await import('./firebase/repository'); await saveParticipant(bundle.tournament.id, participant); }
-  }, [admin, bundle.tournament.id, isDemo]);
+    const names = [firstName.trim(), secondName.trim()] as const;
+    if (names.some((name) => name.length < 2)) throw new Error('Введите имена обоих игроков');
+    if (names[0].localeCompare(names[1], 'ru', { sensitivity: 'accent' }) === 0) throw new Error('В паре должны быть два разных игрока');
+    const activeNames = new Set(bundle.participants.filter((item) => item.active).map((item) => item.name.toLocaleLowerCase('ru')));
+    if (names.some((name) => activeNames.has(name.toLocaleLowerCase('ru')))) throw new Error('Игрок с таким именем уже добавлен');
+    const participants: [Participant, Participant] = names.map((name) => ({ id: crypto.randomUUID(), name, active: true })) as [Participant, Participant];
+    const team: Team = { id: crypto.randomUUID(), participantIds: [participants[0].id, participants[1].id], displayName: `${names[0]} · ${names[1]}`, active: true };
+    if (isDemo) setBundle((state) => ({ ...state, participants: [...state.participants, ...participants], teams: [...state.teams, team] }));
+    else { const { createTeamWithParticipants } = await import('./firebase/repository'); await createTeamWithParticipants(bundle.tournament.id, participants, team, admin); }
+  }, [admin, bundle, isDemo]);
 
-  const addTeam = useCallback(async (participantA: string, participantB: string) => {
+  const removeTeam = useCallback(async (teamId: string) => {
     if (!admin) throw new Error('Нужен вход администратора');
-    const first = bundle.participants.find((item) => item.id === participantA);
-    const second = bundle.participants.find((item) => item.id === participantB);
-    if (!first || !second || first.id === second.id) throw new Error('Выберите двух разных участников');
-    if (bundle.teams.some((team) => team.participantIds.includes(first.id) || team.participantIds.includes(second.id))) throw new Error('Один из участников уже состоит в паре');
-    const team: Team = { id: crypto.randomUUID(), participantIds: [first.id, second.id], displayName: `${first.name} · ${second.name}` };
-    if (isDemo) setBundle((state) => ({ ...state, teams: [...state.teams, team] }));
-    else { const { saveTeam } = await import('./firebase/repository'); await saveTeam(bundle.tournament.id, team); }
+    const team = bundle.teams.find((item) => item.id === teamId && item.active !== false);
+    if (!team) throw new Error('Пара не найдена');
+    if (isDemo) {
+      const participantIds = new Set(team.participantIds);
+      setBundle((state) => ({
+        ...state,
+        participants: state.participants.map((participant) => participantIds.has(participant.id) ? { ...participant, active: false } : participant),
+        teams: state.teams.map((item) => item.id === teamId ? { ...item, active: false } : item),
+        matches: state.matches.map((match) => match.status !== 'completed' && (match.teamAId === teamId || match.teamBId === teamId) ? { ...match, status: 'cancelled', revision: match.revision + 1 } : match),
+      }));
+    } else {
+      const { archiveTeam } = await import('./firebase/repository');
+      await archiveTeam(bundle.tournament.id, team, admin);
+    }
   }, [admin, bundle, isDemo]);
 
   const regenerateSchedule = useCallback(async () => {
     if (!admin) throw new Error('Нужен вход администратора');
-    const matches = generateRoundRobin(bundle.teams, bundle.tournament);
+    const matches = generateRoundRobin(bundle.teams.filter((team) => team.active !== false), bundle.tournament);
     if (isDemo) setBundle((state) => ({ ...state, matches }));
     else { const { replaceSchedule } = await import('./firebase/repository'); await replaceSchedule(bundle.tournament.id, matches, admin); }
   }, [admin, bundle, isDemo]);
@@ -106,5 +119,5 @@ export function useTournament() {
 
   const resetDemo = useCallback(() => { if (isDemo) { localStorage.removeItem(DEMO_KEY); setBundle(demoBundle); } }, [isDemo]);
 
-  return useMemo(() => ({ bundle, admin, loading, error, isDemo, login, logout, mutateMatch, addParticipant, addTeam, regenerateSchedule, saveSchedule, restore, resetDemo }), [bundle, admin, loading, error, isDemo, login, logout, mutateMatch, addParticipant, addTeam, regenerateSchedule, saveSchedule, restore, resetDemo]);
+  return useMemo(() => ({ bundle, admin, loading, error, isDemo, login, logout, mutateMatch, addTeam, removeTeam, regenerateSchedule, saveSchedule, restore, resetDemo }), [bundle, admin, loading, error, isDemo, login, logout, mutateMatch, addTeam, removeTeam, regenerateSchedule, saveSchedule, restore, resetDemo]);
 }

@@ -15,7 +15,7 @@ export interface Tournament {
 }
 
 export interface Participant { id: string; name: string; active: boolean; }
-export interface Team { id: string; participantIds: [string, string]; displayName: string; }
+export interface Team { id: string; participantIds: [string, string]; displayName: string; active?: boolean; }
 export interface MatchScore { gamesA: number; gamesB: number; tiebreakA?: number; tiebreakB?: number; }
 
 export interface Match {

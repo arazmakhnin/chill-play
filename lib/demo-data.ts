@@ -5,7 +5,7 @@ import { winnerFromScore } from './domain/scoring';
 const participants = ['Анна', 'Мария', 'София', 'Елена', 'Ольга', 'Ирина', 'Вера', 'Алиса', 'Дарья', 'Полина', 'Наталья', 'Ксения']
   .map((name, index) => ({ id: `player-${index + 1}`, name, active: true }));
 const teams = [['Анна', 'Мария'], ['София', 'Елена'], ['Ольга', 'Ирина'], ['Вера', 'Алиса'], ['Дарья', 'Полина'], ['Наталья', 'Ксения']]
-  .map(([first, second], index) => ({ id: `team-${index + 1}`, participantIds: [`player-${index * 2 + 1}`, `player-${index * 2 + 2}`] as [string, string], displayName: `${first} · ${second}` }));
+  .map(([first, second], index) => ({ id: `team-${index + 1}`, participantIds: [`player-${index * 2 + 1}`, `player-${index * 2 + 2}`] as [string, string], displayName: `${first} · ${second}`, active: true }));
 const date = '2026-08-28';
 const tournament = { id: 'demo', name: 'Chill & Play', date, startTime: '10:00', timezone: 'Europe/Belgrade', status: 'in_progress' as const, visibility: 'public' as const, matchDurationMinutes: 45, turnaroundMinutes: 5, updatedAt: '2026-08-28T10:00:00+02:00' };
 const matches = generateRoundRobin(teams, tournament);
