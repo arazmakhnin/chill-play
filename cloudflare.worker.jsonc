@@ -14,7 +14,7 @@
     {
       "binding": "DB",
       "database_name": "chill-play",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "93832437-fe31-4a5f-be15-dd2bf92c18cb",
       "migrations_dir": "./migrations"
     }
   ],
