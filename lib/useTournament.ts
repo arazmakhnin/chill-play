@@ -101,7 +101,17 @@ export function useTournament() {
 
   const regenerateSchedule = useCallback(async () => {
     if (!admin) throw new Error('Нужен вход администратора');
-    const matches = generateRoundRobin(bundle.teams.filter((team) => team.active !== false), bundle.tournament);
+    const activeTeams = bundle.teams.filter((team) => team.active !== false);
+    const currentSignature = bundle.matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|');
+    let matches = generateRoundRobin(activeTeams, bundle.tournament);
+    for (let attempt = 0; attempt < 4 && matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|') === currentSignature; attempt += 1) {
+      matches = generateRoundRobin(activeTeams, bundle.tournament);
+    }
+    if (matches.length > 1 && matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|') === currentSignature) {
+      const plannedTimes = matches.map((match) => match.plannedStart);
+      [matches[0], matches[1]] = [matches[1], matches[0]];
+      matches = matches.map((match, index) => ({ ...match, id: `match-${index + 1}`, order: index + 1, plannedStart: plannedTimes[index], status: index === 0 ? 'next' : 'scheduled' }));
+    }
     if (isDemo) setBundle((state) => ({ ...state, matches }));
     else { const { replaceSchedule } = await import('./firebase/repository'); await replaceSchedule(bundle.tournament.id, matches, admin); }
   }, [admin, bundle, isDemo]);

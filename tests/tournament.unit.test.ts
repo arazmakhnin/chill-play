@@ -28,6 +28,13 @@ describe('круговое расписание', () => {
       expect(previous.has(result[index].teamAId) || previous.has(result[index].teamBId)).toBe(false);
     }
   });
+
+  it('поддерживает различный порядок при новой генерации', () => {
+    const first = generateRoundRobin(teams(6), options, () => 0);
+    const second = generateRoundRobin(teams(6), options, () => 0.999);
+    const signature = (matches: Match[]) => matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|');
+    expect(signature(first)).not.toBe(signature(second));
+  });
 });
 
 describe('счёт', () => {

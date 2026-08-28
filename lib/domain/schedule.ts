@@ -11,9 +11,14 @@ function toIso(date: string, time: string, offsetMinutes: number) {
 export function generateRoundRobin(
   teams: Team[],
   options: { date: string; startTime: string; matchDurationMinutes: number; turnaroundMinutes: number },
+  random: () => number = Math.random,
 ): Match[] {
   if (teams.length < 2) return [];
   const ids = teams.map((team) => team.id);
+  for (let index = ids.length - 1; index > 0; index -= 1) {
+    const target = Math.floor(random() * (index + 1));
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+  }
   if (ids.length % 2 !== 0) ids.push(BYE);
   const rotating = [...ids];
   const rounds: Array<Array<[string, string]>> = [];
