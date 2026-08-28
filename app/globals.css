@@ -47,6 +47,26 @@ button { cursor: pointer; }
 .score-button { @apply inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-muted transition active:scale-95; }
 .mini-button { @apply inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-white font-bold text-muted disabled:opacity-30; }
 .score { @apply flex items-center gap-2 text-[42px] font-semibold tabular-nums tracking-[-0.07em] sm:text-5xl; }
+.match-card { @apply relative overflow-hidden rounded-2xl border p-4 shadow-soft; }
+.match-card::before { content: ''; position: absolute; inset-block: 0; left: 0; width: 4px; }
+.match-card--completed { @apply border-line bg-stone-soft/80 text-muted; }
+.match-card--completed::before { background: var(--line-strong); }
+.match-card--live { @apply border-accent-border bg-accent-soft/55 shadow-card ring-2 ring-accent-soft; }
+.match-card--live::before { background: var(--accent); }
+.match-card--upcoming { @apply border-line bg-white; }
+.match-card--upcoming::before { background: var(--accent-border); }
+.match-card--cancelled { @apply border-dashed border-line bg-white text-muted opacity-70; }
+.match-card--cancelled::before { background: var(--line); }
+.match-status { @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.09em]; }
+.match-card--completed .match-status { @apply bg-white text-muted; }
+.match-card--live .match-status { @apply bg-accent text-white; }
+.match-card--upcoming .match-status { @apply bg-accent-soft text-accent-strong; }
+.match-card--cancelled .match-status { @apply bg-stone-soft text-muted; }
+.match-score { @apply min-w-12 rounded-xl px-2.5 py-1.5 text-center text-sm font-bold tabular-nums; }
+.match-score--completed { @apply bg-white text-muted; }
+.match-score--live { @apply bg-white text-xl text-accent-strong shadow-sm; }
+.match-score--upcoming { @apply border border-line bg-white text-muted; }
+.match-score--cancelled { @apply bg-stone-soft text-muted; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
 .live-card { background: radial-gradient(circle at 92% 10%, rgb(201 130 146 / 12%), transparent 34%), #fff; }
 .live-dot { box-shadow: 0 0 0 5px rgb(201 130 146 / 14%); animation: pulse 2s ease-in-out infinite; }
