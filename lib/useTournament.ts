@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { demoBundle } from './demo-data';
 import { generateRoundRobin } from './domain/schedule';
+import { nextTeamLetter, teamLetter } from './domain/teams';
 import type { AdminIdentity, Match, Participant, Team, TournamentBundle } from './domain/types';
 
 const DEMO_KEY = 'chill-play-demo-v1';
@@ -63,8 +64,8 @@ export function useTournament() {
 
     let cancelled = false;
     let socket: WebSocket | undefined;
-    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-    let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+    let reconnectTimer: number | undefined;
+    let heartbeatTimer: number | undefined;
     const refreshSilently = () => { if (!cancelled && document.visibilityState === 'visible') void refreshRemote().catch(() => undefined); };
     const stopHeartbeat = () => { if (heartbeatTimer) window.clearInterval(heartbeatTimer); heartbeatTimer = undefined; };
     const connect = () => {
@@ -190,7 +191,7 @@ export function useTournament() {
     const activeNames = new Set(current.participants.filter((item) => item.active).map((item) => item.name.toLocaleLowerCase('ru')));
     if (names.some((name) => activeNames.has(name.toLocaleLowerCase('ru')))) throw new Error('Игрок с таким именем уже добавлен');
     const participants: [Participant, Participant] = names.map((name) => ({ id: crypto.randomUUID(), name, active: true })) as [Participant, Participant];
-    const team: Team = { id: crypto.randomUUID(), participantIds: [participants[0].id, participants[1].id], displayName: `${names[0]} · ${names[1]}`, active: true };
+    const team: Team = { id: crypto.randomUUID(), participantIds: [participants[0].id, participants[1].id], displayName: `${names[0]} · ${names[1]}`, letter: nextTeamLetter(current.teams), active: true };
     return persist({ ...current, participants: [...current.participants, ...participants], teams: [...current.teams, team] }, 'team.created');
   }, [persist]);
 
@@ -211,15 +212,10 @@ export function useTournament() {
   const regenerateSchedule = useCallback(async () => {
     requireAdmin();
     const current = bundleRef.current;
-    const activeTeams = current.teams.filter((team) => team.active !== false);
-    const currentSignature = current.matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|');
-    let matches = generateRoundRobin(activeTeams, current.tournament);
-    for (let attempt = 0; attempt < 4 && matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|') === currentSignature; attempt += 1) matches = generateRoundRobin(activeTeams, current.tournament);
-    if (matches.length > 1 && matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|') === currentSignature) {
-      const plannedTimes = matches.map((match) => match.plannedStart);
-      [matches[0], matches[1]] = [matches[1], matches[0]];
-      matches = matches.map((match, index) => ({ ...match, id: `match-${index + 1}`, order: index + 1, plannedStart: plannedTimes[index], status: index === 0 ? 'next' : 'scheduled' }));
-    }
+    const activeTeams = current.teams
+      .filter((team) => team.active !== false)
+      .sort((left, right) => teamLetter(left, current.teams).localeCompare(teamLetter(right, current.teams), 'en'));
+    const matches = generateRoundRobin(activeTeams, current.tournament);
     return persist({ ...current, matches }, 'schedule.generated');
   }, [persist]);
 

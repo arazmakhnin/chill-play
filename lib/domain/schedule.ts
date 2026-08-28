@@ -1,6 +1,10 @@
 import type { Match, Team } from './types';
 
 const BYE = '__bye__';
+const FIVE_TEAM_ORDER: Array<[number, number]> = [
+  [0, 1], [2, 3], [0, 4], [1, 2], [3, 4],
+  [0, 2], [1, 3], [2, 4], [0, 3], [1, 4],
+];
 
 function timeZoneOffset(instant: Date, timeZone: string) {
   const values = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
@@ -34,13 +38,23 @@ export function scheduledStartIso(date: string, time: string, timeZone = 'Europe
 export function generateRoundRobin(
   teams: Team[],
   options: { date: string; startTime: string; timezone?: string; matchDurationMinutes: number; turnaroundMinutes: number },
-  random: () => number = Math.random,
 ): Match[] {
   if (teams.length < 2) return [];
   const ids = teams.map((team) => team.id);
-  for (let index = ids.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(random() * (index + 1));
-    [ids[index], ids[target]] = [ids[target], ids[index]];
+  if (ids.length === 5) {
+    const slotMinutes = options.matchDurationMinutes + options.turnaroundMinutes;
+    const firstStart = new Date(scheduledStartIso(options.date, options.startTime, options.timezone)).getTime();
+    return FIVE_TEAM_ORDER.map(([teamAIndex, teamBIndex], index) => ({
+      id: `match-${index + 1}`,
+      round: Math.floor(index / 2) + 1,
+      order: index + 1,
+      teamAId: ids[teamAIndex],
+      teamBId: ids[teamBIndex],
+      status: index === 0 ? 'next' : 'scheduled',
+      score: { gamesA: 0, gamesB: 0 },
+      plannedStart: new Date(firstStart + index * slotMinutes * 60_000).toISOString(),
+      revision: 0,
+    }));
   }
   if (ids.length % 2 !== 0) ids.push(BYE);
   const rotating = [...ids];

@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { generateRoundRobin, recalculatePlannedTimes, reschedulePlannedTimes, scheduledStartIso } from '../lib/domain/schedule';
 import { isValidCompletedScore, winnerFromScore } from '../lib/domain/scoring';
 import { calculateStandings } from '../lib/domain/standings';
+import { nextTeamLetter, teamLetterFromIndex } from '../lib/domain/teams';
 import type { Match, Team } from '../lib/domain/types';
 
 const teams = (count: number): Team[] => Array.from({ length: count }, (_, index) => ({
   id: `team-${index + 1}`,
   participantIds: [`p-${index * 2 + 1}`, `p-${index * 2 + 2}`],
   displayName: `Пара ${index + 1}`,
+  letter: String.fromCharCode(65 + index),
 }));
 
 const options = { date: '2026-08-28', startTime: '10:00', matchDurationMinutes: 45, turnaroundMinutes: 5 };
@@ -29,15 +31,23 @@ describe('круговое расписание', () => {
     }
   });
 
-  it('поддерживает различный порядок при новой генерации', () => {
-    const first = generateRoundRobin(teams(6), options, () => 0);
-    const second = generateRoundRobin(teams(6), options, () => 0.999);
+  it('всегда создаёт одинаковый порядок', () => {
+    const first = generateRoundRobin(teams(6), options);
+    const second = generateRoundRobin(teams(6), options);
     const signature = (matches: Match[]) => matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|');
-    expect(signature(first)).not.toBe(signature(second));
+    expect(signature(first)).toBe(signature(second));
+  });
+
+  it('создаёт заданный порядок для пяти пар', () => {
+    const result = generateRoundRobin(teams(5), options);
+    expect(result.map((match) => `${match.teamAId}:${match.teamBId}`)).toEqual([
+      'team-1:team-2', 'team-3:team-4', 'team-1:team-5', 'team-2:team-3', 'team-4:team-5',
+      'team-1:team-3', 'team-2:team-4', 'team-3:team-5', 'team-1:team-4', 'team-2:team-5',
+    ]);
   });
 
   it('переносит следующий матч и все матчи после него', () => {
-    const original = generateRoundRobin(teams(5), options, () => 0.5);
+    const original = generateRoundRobin(teams(5), options);
     const plannedStart = scheduledStartIso(options.date, '12:15', 'Europe/Belgrade');
     const result = reschedulePlannedTimes(original, original[1].id, plannedStart, options.matchDurationMinutes, options.turnaroundMinutes);
 
@@ -48,7 +58,7 @@ describe('круговое расписание', () => {
   });
 
   it('сохраняет вручную выбранное время при пересчёте расписания', () => {
-    const original = generateRoundRobin(teams(5), options, () => 0.5);
+    const original = generateRoundRobin(teams(5), options);
     const plannedStart = scheduledStartIso(options.date, '13:30', 'Europe/Belgrade');
     const shifted = reschedulePlannedTimes(original, original[1].id, plannedStart, options.matchDurationMinutes, options.turnaroundMinutes);
     shifted[0] = { ...shifted[0], status: 'completed', actualEnd: scheduledStartIso(options.date, '10:20', 'Europe/Belgrade') };
@@ -58,6 +68,20 @@ describe('круговое расписание', () => {
 
   it('создаёт время турнира в указанном часовом поясе', () => {
     expect(scheduledStartIso('2026-08-28', '10:00', 'Europe/Belgrade')).toBe('2026-08-28T08:00:00.000Z');
+  });
+});
+
+describe('буквы пар', () => {
+  it('продолжает обозначения после Z', () => {
+    expect(teamLetterFromIndex(0)).toBe('A');
+    expect(teamLetterFromIndex(25)).toBe('Z');
+    expect(teamLetterFromIndex(26)).toBe('AA');
+  });
+
+  it('использует первую свободную букву среди активных пар', () => {
+    const list = teams(3);
+    list[1] = { ...list[1], active: false };
+    expect(nextTeamLetter(list)).toBe('B');
   });
 });
 
