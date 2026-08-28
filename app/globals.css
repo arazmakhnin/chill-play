@@ -47,6 +47,7 @@ button { cursor: pointer; }
 .score-button { @apply inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-muted transition active:scale-95; }
 .mini-button { @apply inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-white font-bold text-muted disabled:opacity-30; }
 .score { @apply flex items-center gap-2 text-[42px] font-semibold tabular-nums tracking-[-0.07em] sm:text-5xl; }
+.score-separator { @apply pb-1 text-[32px] font-black leading-none text-ink sm:text-4xl; letter-spacing: 0; }
 .match-card { @apply relative overflow-hidden rounded-2xl border p-4 shadow-soft; }
 .match-card::before { content: ''; position: absolute; inset-block: 0; left: 0; width: 4px; }
 .match-card--completed { @apply border-line bg-stone-soft/80 text-muted; }
