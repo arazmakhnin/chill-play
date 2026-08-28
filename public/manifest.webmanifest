@@ -1,0 +1,10 @@
+{
+  "name": "Chill & Play — теннисный турнир",
+  "short_name": "Chill & Play",
+  "description": "Расписание, live-счёт и результаты парного теннисного турнира.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fbfaf9",
+  "theme_color": "#c98292",
+  "lang": "ru"
+}

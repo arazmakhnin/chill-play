@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+
+:root {
+  /* Brand controls: change these tokens to retheme the product. */
+  --accent: #c98292;
+  --accent-strong: #a65469;
+  --accent-soft: #f8e9ed;
+  --accent-border: #efd7de;
+  --page: #fbfaf9;
+  --ink: #252222;
+  --muted: #77706f;
+  --line: #ece7e5;
+  --line-strong: #cfc5c2;
+  --stone-soft: #f6f3f1;
+}
+
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
+  --color-page: var(--page);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-stone-soft: var(--stone-soft);
+  --shadow-card: 0 20px 55px rgb(69 43 49 / 8%);
+  --shadow-soft: 0 10px 35px rgb(50 40 40 / 5%);
+  --font-sans: Arial, Helvetica, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--page); }
+body { margin: 0; background: var(--page); color: var(--ink); font-family: Arial, Helvetica, sans-serif; text-rendering: optimizeLegibility; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+.card { @apply rounded-[24px] border border-line bg-white p-5 shadow-soft sm:p-6; }
+.eyebrow { @apply text-[10px] font-bold uppercase tracking-[0.14em] text-muted; }
+.page-title { @apply mt-1 text-2xl font-semibold tracking-[-0.035em] sm:text-3xl; }
+.section-title { @apply mt-1 text-xl font-semibold tracking-[-0.025em]; }
+.icon-button { @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-line bg-white text-muted transition hover:border-accent-border hover:text-accent-strong; }
+.primary-button { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-bold text-white transition hover:brightness-95; }
+.secondary-button { @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-line bg-white px-3.5 py-2 text-sm font-semibold text-ink transition hover:border-accent-border hover:text-accent-strong; }
+.field { @apply min-h-11 min-w-0 rounded-xl border border-line bg-white px-3 py-2 text-sm text-ink outline-none transition focus:border-accent focus:ring-2 focus:ring-accent-soft; }
+.field-label { @apply text-xs font-semibold text-muted; }
+.score-button { @apply inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line bg-white text-muted transition active:scale-95; }
+.mini-button { @apply inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-white font-bold text-muted disabled:opacity-30; }
+.score { @apply flex items-center gap-2 text-[42px] font-semibold tabular-nums tracking-[-0.07em] sm:text-5xl; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border-width: 0; }
+.live-card { background: radial-gradient(circle at 92% 10%, rgb(201 130 146 / 12%), transparent 34%), #fff; }
+.live-dot { box-shadow: 0 0 0 5px rgb(201 130 146 / 14%); animation: pulse 2s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 8px rgb(201 130 146 / 5%); } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+
+@media print {
+  body { background: white; }
+  .card { box-shadow: none; }
+}
