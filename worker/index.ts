@@ -30,6 +30,7 @@ interface AdminRow {
 }
 
 const SESSION_COOKIE = 'chill_session';
+const PRIMARY_HOST = 'chillnplay.rs';
 const jsonHeaders = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
 
 function json(data: unknown, status = 200, headers?: HeadersInit) {
@@ -191,6 +192,11 @@ export default {
   async fetch(request: Request, env: Env) {
     try {
       const url = new URL(request.url);
+      if (url.hostname === `www.${PRIMARY_HOST}`) {
+        url.hostname = PRIMARY_HOST;
+        url.protocol = 'https:';
+        return Response.redirect(url.toString(), 308);
+      }
       if (url.pathname.startsWith('/api/')) return await api(request, env);
       return secureAsset(await env.ASSETS.fetch(request));
     } catch (cause) {

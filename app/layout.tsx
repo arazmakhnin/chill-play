@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://chill-play.lakearo-8d8.workers.dev';
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://chillnplay.rs';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

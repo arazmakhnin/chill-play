@@ -4,7 +4,7 @@
 
 React 19, TypeScript, Vinext/Vite и Tailwind CSS. Интерфейс статически собирается в `dist/client` и отдаётся Cloudflare Worker через Static Assets. Турнирные расчёты находятся в `lib/domain` и не зависят от UI или инфраструктуры.
 
-В локальном demo-режиме данные сохраняются в `localStorage`. Production-сборка обращается только к одноимённому API на текущем домене.
+В локальном demo-режиме данные сохраняются в `localStorage`. Production-сборка обращается только к одноимённому API на основном домене `chillnplay.rs`; `www.chillnplay.rs` перенаправляется на него постоянным редиректом.
 
 ## Worker и API
 

@@ -10,7 +10,11 @@
 6. Создать первого администратора: `npm run admin:create`.
 7. Опубликовать: `npm run deploy`.
 
-Worker отдаёт сайт, API и WebSocket на одном автоматически выданном HTTPS-адресе `*.workers.dev`. D1 и Durable Object привязаны через `cloudflare.worker.jsonc`.
+Worker отдаёт сайт, API и WebSocket на основном HTTPS-домене `chillnplay.rs`. Домен `www.chillnplay.rs` подключён к тому же Worker и перенаправляется на адрес без `www`. Технический адрес `*.workers.dev` остаётся доступен как резервный. D1 и Durable Object привязаны через `cloudflare.worker.jsonc`.
+
+## Домен
+
+DNS-зона `chillnplay.rs` делегирована Cloudflare через nameserver регистратора. Оба hostname объявлены в `cloudflare.worker.jsonc` как Custom Domains, поэтому Cloudflare автоматически поддерживает их DNS-записи и TLS-сертификаты. Менять A-, AAAA- или CNAME-записи у регистратора не нужно; DNS управляется в Cloudflare.
 
 ## Администраторы
 

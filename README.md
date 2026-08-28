@@ -4,7 +4,7 @@
 
 Production-инфраструктура работает на Cloudflare: Worker отдаёт сайт и API, D1 хранит данные, Durable Object рассылает realtime-обновления подключённым зрителям.
 
-Production: <https://chill-play.lakearo-8d8.workers.dev>
+Production: <https://chillnplay.rs>
 
 ## Локальный запуск
 

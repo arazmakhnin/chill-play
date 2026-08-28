@@ -5,7 +5,6 @@ export const scriptHashes = [
   "sha256-LW26oJUcG9pZpVUikLKaij696V/Hlz/1xcsJzNvTyi8=",
   "sha256-MR5sjneosbb62HgUStEFIg9zxtaO3wBOEkdEgUgXSdI=",
   "sha256-SPj7cgkH/DGytTOn+ulKYJr9DB/2SvLUDltPOo/gkkY=",
-  "sha256-UsHKe0FmJmeNgdQOlKPdMY70RC14y989PHKPVOPLPlQ=",
   "sha256-fMF3nCailwQV6E4WsOirA5hEc4lthOZDfpP+Vn/Sk3M=",
   "sha256-rncwhvR6IwOE6xRB06404DPsKea4Y8nG5F59kxkcmL8=",
   "sha256-seCevpJgnLLZqs6G/2zI2Mgyvowl2/eL6k6UQvQ7cbY=",
@@ -13,5 +12,6 @@ export const scriptHashes = [
   "sha256-u3GK8giEzEhgHS6SqVEJysimnKHIWjJ6EJgT7Kigfvc=",
   "sha256-x5lao5ZXlqSzkFZ3viSn+1vBBwAFVALGpuerwVPhCXM=",
   "sha256-xQRNUoaXSVtQxI8lPqiMUJDXE9pSwPqo1rlKm5/wPIA=",
+  "sha256-yA6eXrblOmch7EbEi8D77olyYAW9Yh06uq44lBHMoQI=",
   "sha256-z6RLngT95u6m81RJpuQTY+glvF/c5UTcZxuLP7+hIB8="
 ] as const;
