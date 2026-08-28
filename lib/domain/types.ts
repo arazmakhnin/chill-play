@@ -27,6 +27,7 @@ export interface Match {
   status: MatchStatus;
   score: MatchScore;
   plannedStart: string;
+  plannedStartLocked?: boolean;
   actualStart?: string;
   actualEnd?: string;
   winnerTeamId?: string;

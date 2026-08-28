@@ -19,7 +19,7 @@ function loadDemo() {
 }
 
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, { credentials: 'include', ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
+  const response = await fetch(path, { credentials: 'include', cache: 'no-store', ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
   const payload = await response.json().catch(() => ({})) as T & { error?: string };
   if (!response.ok) throw new Error(payload.error ?? 'Не удалось связаться с сервером');
   return payload;
@@ -27,7 +27,7 @@ async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function useTournament() {
   const [bundle, setBundle] = useState<TournamentBundle>(demoBundle);
-  const [version, setVersion] = useState(1);
+  const [version, setVersion] = useState(useCloudflare ? 0 : 1);
   const [admin, setAdmin] = useState<AdminIdentity>();
   const [loading, setLoading] = useState(useCloudflare);
   const [error, setError] = useState<string>();
@@ -37,6 +37,7 @@ export function useTournament() {
   const isDemo = !useCloudflare;
 
   const applyState = useCallback((next: RemoteState) => {
+    if (next.version <= versionRef.current) return;
     bundleRef.current = next.bundle;
     versionRef.current = next.version;
     setBundle(next.bundle);
@@ -63,12 +64,36 @@ export function useTournament() {
     let cancelled = false;
     let socket: WebSocket | undefined;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+    const refreshSilently = () => { if (!cancelled && document.visibilityState === 'visible') void refreshRemote().catch(() => undefined); };
+    const stopHeartbeat = () => { if (heartbeatTimer) window.clearInterval(heartbeatTimer); heartbeatTimer = undefined; };
     const connect = () => {
       if (cancelled) return;
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       socket = new WebSocket(`${protocol}//${window.location.host}/api/events`);
-      socket.onmessage = (event) => { if (event.data !== 'pong') void refreshRemote().catch(() => undefined); };
-      socket.onclose = () => { if (!cancelled) reconnectTimer = window.setTimeout(connect, 1500); };
+      socket.onopen = () => {
+        refreshSilently();
+        stopHeartbeat();
+        heartbeatTimer = window.setInterval(() => { if (socket?.readyState === WebSocket.OPEN) socket.send('ping'); }, 25_000);
+      };
+      socket.onmessage = (event) => {
+        if (event.data === 'pong') return;
+        try {
+          const message = JSON.parse(String(event.data)) as { version?: unknown };
+          if (typeof message.version === 'number' && message.version <= versionRef.current) return;
+        } catch { /* Unknown events still trigger a safe refresh. */ }
+        refreshSilently();
+      };
+      socket.onerror = () => socket?.close();
+      socket.onclose = () => {
+        stopHeartbeat();
+        if (!cancelled) reconnectTimer = window.setTimeout(connect, 1500);
+      };
+    };
+    const resume = () => {
+      if (document.visibilityState !== 'visible') return;
+      refreshSilently();
+      if (!socket || socket.readyState === WebSocket.CLOSED) connect();
     };
 
     const initialLoad = window.requestAnimationFrame(() => {
@@ -82,10 +107,19 @@ export function useTournament() {
       ]).catch((cause) => setError(cause instanceof Error ? cause.message : 'Не удалось загрузить турнир')).finally(() => setLoading(false));
     });
     connect();
+    const fallbackTimer = window.setInterval(refreshSilently, 5_000);
+    window.addEventListener('focus', resume);
+    window.addEventListener('online', resume);
+    document.addEventListener('visibilitychange', resume);
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(initialLoad);
       if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      window.clearInterval(fallbackTimer);
+      stopHeartbeat();
+      window.removeEventListener('focus', resume);
+      window.removeEventListener('online', resume);
+      document.removeEventListener('visibilitychange', resume);
       socket?.close();
     };
   }, [isDemo, refreshRemote]);

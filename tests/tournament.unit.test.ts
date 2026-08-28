@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateRoundRobin } from '../lib/domain/schedule';
+import { generateRoundRobin, recalculatePlannedTimes, reschedulePlannedTimes, scheduledStartIso } from '../lib/domain/schedule';
 import { isValidCompletedScore, winnerFromScore } from '../lib/domain/scoring';
 import { calculateStandings } from '../lib/domain/standings';
 import type { Match, Team } from '../lib/domain/types';
@@ -34,6 +34,30 @@ describe('круговое расписание', () => {
     const second = generateRoundRobin(teams(6), options, () => 0.999);
     const signature = (matches: Match[]) => matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|');
     expect(signature(first)).not.toBe(signature(second));
+  });
+
+  it('переносит следующий матч и все матчи после него', () => {
+    const original = generateRoundRobin(teams(5), options, () => 0.5);
+    const plannedStart = scheduledStartIso(options.date, '12:15', 'Europe/Belgrade');
+    const result = reschedulePlannedTimes(original, original[1].id, plannedStart, options.matchDurationMinutes, options.turnaroundMinutes);
+
+    expect(result[0].plannedStart).toBe(original[0].plannedStart);
+    expect(result[1]).toMatchObject({ plannedStart, plannedStartLocked: true, revision: 1 });
+    expect(new Date(result[2].plannedStart).getTime() - new Date(result[1].plannedStart).getTime()).toBe(50 * 60_000);
+    expect(result[2].plannedStartLocked).toBeUndefined();
+  });
+
+  it('сохраняет вручную выбранное время при пересчёте расписания', () => {
+    const original = generateRoundRobin(teams(5), options, () => 0.5);
+    const plannedStart = scheduledStartIso(options.date, '13:30', 'Europe/Belgrade');
+    const shifted = reschedulePlannedTimes(original, original[1].id, plannedStart, options.matchDurationMinutes, options.turnaroundMinutes);
+    shifted[0] = { ...shifted[0], status: 'completed', actualEnd: scheduledStartIso(options.date, '10:20', 'Europe/Belgrade') };
+
+    expect(recalculatePlannedTimes(shifted, options.matchDurationMinutes, options.turnaroundMinutes)[1].plannedStart).toBe(plannedStart);
+  });
+
+  it('создаёт время турнира в указанном часовом поясе', () => {
+    expect(scheduledStartIso('2026-08-28', '10:00', 'Europe/Belgrade')).toBe('2026-08-28T08:00:00.000Z');
   });
 });
 
