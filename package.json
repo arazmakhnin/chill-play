@@ -7,18 +7,21 @@
   },
   "scripts": {
     "dev": "vinext dev",
-    "build": "vinext build",
-    "start": "vinext start",
-    "lint": "eslint . --ignore-pattern dist --ignore-pattern out --ignore-pattern .next",
+    "build": "NEXT_PUBLIC_USE_CLOUDFLARE=true vinext build && node scripts/generate-csp.mjs",
+    "build:demo": "vinext build",
+    "start": "wrangler dev --config cloudflare.worker.jsonc",
+    "lint": "eslint . --ignore-pattern dist --ignore-pattern out --ignore-pattern .next --ignore-pattern .wrangler",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:rules": "firebase emulators:exec --only firestore,auth \"vitest run --config vitest.rules.config.ts\"",
-    "emulators": "firebase emulators:start --only firestore,auth,hosting",
-    "deploy:preview": "npm run build && firebase hosting:channel:deploy preview",
-    "deploy": "npm run build && firebase deploy --only hosting,firestore:rules,firestore:indexes"
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply chill-play --local --config cloudflare.worker.jsonc",
+    "db:migrate:remote": "wrangler d1 migrations apply chill-play --remote --config cloudflare.worker.jsonc",
+    "dev:cloudflare": "npm run build && npm run db:migrate:local && wrangler dev --config cloudflare.worker.jsonc",
+    "admin:create": "node scripts/create-admin.mjs",
+    "deploy": "npm run build && wrangler deploy --config cloudflare.worker.jsonc"
   },
   "dependencies": {
-    "firebase": "^12.18.0",
+    "drizzle-orm": "^0.45.2",
     "lucide-react": "^1.35.0",
     "next": "^16.3.3",
     "react": "19.2.6",
@@ -27,8 +30,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.37.1",
-    "@cloudflare/workers-types": "4.20260515.1",
-    "@firebase/rules-unit-testing": "^5.0.2",
+    "@cloudflare/workers-types": "^5.20260828.1",
     "@openai/sites-vite-plugin": "^0.1.0 || ^0.2.0",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",
@@ -37,16 +39,16 @@
     "@vitejs/plugin-react": "6.0.2",
     "@vitejs/plugin-rsc": "0.5.26",
     "@vitest/coverage-v8": "^4.1.11",
+    "drizzle-kit": "^0.31.10",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.6",
-    "firebase-tools": "^15.28.2",
     "react-server-dom-webpack": "19.2.6",
     "tailwindcss": "4.2.1",
     "typescript": "5.9.3",
     "vinext": "1.0.0-beta.3",
     "vite": "8.0.13",
     "vitest": "^4.1.11",
-    "wrangler": "4.92.0"
+    "wrangler": "^4.127.1"
   },
   "type": "module"
 }

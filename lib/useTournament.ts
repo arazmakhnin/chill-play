@@ -1,133 +1,202 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { demoBundle } from './demo-data';
 import { generateRoundRobin } from './domain/schedule';
 import type { AdminIdentity, Match, Participant, Team, TournamentBundle } from './domain/types';
-import { isFirebaseConfigured } from './firebase/config';
 
 const DEMO_KEY = 'chill-play-demo-v1';
+const useCloudflare = process.env.NEXT_PUBLIC_USE_CLOUDFLARE === 'true';
+
+interface RemoteState {
+  bundle: TournamentBundle;
+  version: number;
+}
 
 function loadDemo() {
   if (typeof window === 'undefined') return demoBundle;
   try { return JSON.parse(localStorage.getItem(DEMO_KEY) ?? '') as TournamentBundle; } catch { return demoBundle; }
 }
 
+async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, { credentials: 'include', ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
+  const payload = await response.json().catch(() => ({})) as T & { error?: string };
+  if (!response.ok) throw new Error(payload.error ?? 'Не удалось связаться с сервером');
+  return payload;
+}
+
 export function useTournament() {
   const [bundle, setBundle] = useState<TournamentBundle>(demoBundle);
+  const [version, setVersion] = useState(1);
   const [admin, setAdmin] = useState<AdminIdentity>();
-  const [loading, setLoading] = useState(isFirebaseConfigured);
+  const [loading, setLoading] = useState(useCloudflare);
   const [error, setError] = useState<string>();
-  const isDemo = !isFirebaseConfigured;
+  const bundleRef = useRef(bundle);
+  const versionRef = useRef(version);
+  const adminRef = useRef(admin);
+  const isDemo = !useCloudflare;
+
+  const applyState = useCallback((next: RemoteState) => {
+    bundleRef.current = next.bundle;
+    versionRef.current = next.version;
+    setBundle(next.bundle);
+    setVersion(next.version);
+  }, []);
+
+  const refreshRemote = useCallback(async () => {
+    const next = await apiRequest<RemoteState>('/api/tournament');
+    applyState(next);
+    setError(undefined);
+    return next;
+  }, [applyState]);
 
   useEffect(() => {
     if (isDemo) {
-      const frame = window.requestAnimationFrame(() => setBundle(loadDemo()));
+      const frame = window.requestAnimationFrame(() => {
+        const next = loadDemo();
+        bundleRef.current = next;
+        setBundle(next);
+      });
       return () => window.cancelAnimationFrame(frame);
     }
+
     let cancelled = false;
-    let stopTournament: (() => void) | undefined;
-    let stopAdmin: (() => void) | undefined;
-    void import('./firebase/repository').then((repository) => {
+    let socket: WebSocket | undefined;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+    const connect = () => {
       if (cancelled) return;
-      stopTournament = repository.subscribeToTournament(process.env.NEXT_PUBLIC_TOURNAMENT_ID ?? 'main', (next) => { setBundle(next); setLoading(false); }, (cause) => { setError(cause.message); setLoading(false); });
-      stopAdmin = repository.watchAdmin(setAdmin);
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      socket = new WebSocket(`${protocol}//${window.location.host}/api/events`);
+      socket.onmessage = (event) => { if (event.data !== 'pong') void refreshRemote().catch(() => undefined); };
+      socket.onclose = () => { if (!cancelled) reconnectTimer = window.setTimeout(connect, 1500); };
+    };
+
+    const initialLoad = window.requestAnimationFrame(() => {
+      void Promise.all([
+        refreshRemote(),
+        apiRequest<{ admin: AdminIdentity | null }>('/api/auth/me').then((result) => {
+          const identity = result.admin ?? undefined;
+          adminRef.current = identity;
+          setAdmin(identity);
+        }),
+      ]).catch((cause) => setError(cause instanceof Error ? cause.message : 'Не удалось загрузить турнир')).finally(() => setLoading(false));
     });
-    return () => { cancelled = true; stopTournament?.(); stopAdmin?.(); };
-  }, [isDemo]);
+    connect();
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(initialLoad);
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      socket?.close();
+    };
+  }, [isDemo, refreshRemote]);
 
   useEffect(() => {
     if (isDemo && typeof window !== 'undefined') localStorage.setItem(DEMO_KEY, JSON.stringify(bundle));
   }, [bundle, isDemo]);
 
+  const requireAdmin = () => {
+    const identity = adminRef.current;
+    if (!identity) throw new Error('Нужен вход администратора');
+    return identity;
+  };
+
+  const persist = useCallback(async (nextBundle: TournamentBundle, action: string) => {
+    requireAdmin();
+    const updated: TournamentBundle = { ...nextBundle, tournament: { ...nextBundle.tournament, id: bundleRef.current.tournament.id, updatedAt: new Date().toISOString() } };
+    if (isDemo) {
+      bundleRef.current = updated;
+      setBundle(updated);
+      return updated;
+    }
+    try {
+      const next = await apiRequest<RemoteState>('/api/tournament', { method: 'PUT', body: JSON.stringify({ bundle: updated, expectedVersion: versionRef.current, action }) });
+      applyState(next);
+      return next.bundle;
+    } catch (cause) {
+      if (cause instanceof Error && cause.message.includes('другой администратор')) await refreshRemote().catch(() => undefined);
+      throw cause;
+    }
+  }, [applyState, isDemo, refreshRemote]);
+
   const login = useCallback(async (loginName: string, pin: string) => {
     if (isDemo) {
       if (loginName.trim().toLowerCase() !== 'admin' || pin !== '12345678') throw new Error('Для демо используйте admin / 12345678');
       const identity = { uid: 'demo-admin', displayName: 'Администратор' };
-      setAdmin(identity); return identity;
+      adminRef.current = identity;
+      setAdmin(identity);
+      return identity;
     }
-    const { loginWithPin } = await import('./firebase/repository');
-    const identity = await loginWithPin(loginName, pin); setAdmin(identity); return identity;
+    const result = await apiRequest<{ admin: AdminIdentity }>('/api/auth/login', { method: 'POST', body: JSON.stringify({ login: loginName, pin }) });
+    adminRef.current = result.admin;
+    setAdmin(result.admin);
+    return result.admin;
   }, [isDemo]);
 
   const logout = useCallback(async () => {
-    if (!isDemo) { const { logoutAdmin } = await import('./firebase/repository'); await logoutAdmin(); }
+    if (!isDemo) await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' });
+    adminRef.current = undefined;
     setAdmin(undefined);
   }, [isDemo]);
 
   const mutateMatch = useCallback(async (matchId: string, updater: (match: Match) => Match, action = 'match.updated') => {
-    if (!admin) throw new Error('Нужен вход администратора');
-    const current = bundle.matches.find((match) => match.id === matchId);
+    requireAdmin();
+    const currentBundle = bundleRef.current;
+    const current = currentBundle.matches.find((match) => match.id === matchId);
     if (!current) throw new Error('Матч не найден');
-    const updated = updater(current);
-    if (isDemo) {
-      setBundle((state) => ({ ...state, matches: state.matches.map((match) => match.id === matchId ? { ...updated, revision: current.revision + 1 } : match), tournament: { ...state.tournament, updatedAt: new Date().toISOString() } }));
-    } else {
-      const { saveMatch } = await import('./firebase/repository');
-      await saveMatch(bundle.tournament.id, updated, current.revision, admin, action);
-    }
-  }, [admin, bundle, isDemo]);
+    const updated = { ...updater(current), revision: current.revision + 1 };
+    return persist({ ...currentBundle, matches: currentBundle.matches.map((match) => match.id === matchId ? updated : match) }, action);
+  }, [persist]);
 
   const addTeam = useCallback(async (firstName: string, secondName: string) => {
-    if (!admin) throw new Error('Нужен вход администратора');
+    requireAdmin();
+    const current = bundleRef.current;
     const names = [firstName.trim(), secondName.trim()] as const;
     if (names.some((name) => name.length < 2)) throw new Error('Введите имена обоих игроков');
     if (names[0].localeCompare(names[1], 'ru', { sensitivity: 'accent' }) === 0) throw new Error('В паре должны быть два разных игрока');
-    const activeNames = new Set(bundle.participants.filter((item) => item.active).map((item) => item.name.toLocaleLowerCase('ru')));
+    const activeNames = new Set(current.participants.filter((item) => item.active).map((item) => item.name.toLocaleLowerCase('ru')));
     if (names.some((name) => activeNames.has(name.toLocaleLowerCase('ru')))) throw new Error('Игрок с таким именем уже добавлен');
     const participants: [Participant, Participant] = names.map((name) => ({ id: crypto.randomUUID(), name, active: true })) as [Participant, Participant];
     const team: Team = { id: crypto.randomUUID(), participantIds: [participants[0].id, participants[1].id], displayName: `${names[0]} · ${names[1]}`, active: true };
-    if (isDemo) setBundle((state) => ({ ...state, participants: [...state.participants, ...participants], teams: [...state.teams, team] }));
-    else { const { createTeamWithParticipants } = await import('./firebase/repository'); await createTeamWithParticipants(bundle.tournament.id, participants, team, admin); }
-  }, [admin, bundle, isDemo]);
+    return persist({ ...current, participants: [...current.participants, ...participants], teams: [...current.teams, team] }, 'team.created');
+  }, [persist]);
 
   const removeTeam = useCallback(async (teamId: string) => {
-    if (!admin) throw new Error('Нужен вход администратора');
-    const team = bundle.teams.find((item) => item.id === teamId && item.active !== false);
+    requireAdmin();
+    const current = bundleRef.current;
+    const team = current.teams.find((item) => item.id === teamId && item.active !== false);
     if (!team) throw new Error('Пара не найдена');
-    if (isDemo) {
-      const participantIds = new Set(team.participantIds);
-      setBundle((state) => ({
-        ...state,
-        participants: state.participants.map((participant) => participantIds.has(participant.id) ? { ...participant, active: false } : participant),
-        teams: state.teams.map((item) => item.id === teamId ? { ...item, active: false } : item),
-        matches: state.matches.map((match) => match.status !== 'completed' && (match.teamAId === teamId || match.teamBId === teamId) ? { ...match, status: 'cancelled', revision: match.revision + 1 } : match),
-      }));
-    } else {
-      const { archiveTeam } = await import('./firebase/repository');
-      await archiveTeam(bundle.tournament.id, team, admin);
-    }
-  }, [admin, bundle, isDemo]);
+    const participantIds = new Set(team.participantIds);
+    return persist({
+      ...current,
+      participants: current.participants.map((participant) => participantIds.has(participant.id) ? { ...participant, active: false } : participant),
+      teams: current.teams.map((item) => item.id === teamId ? { ...item, active: false } : item),
+      matches: current.matches.map((match) => match.status !== 'completed' && (match.teamAId === teamId || match.teamBId === teamId) ? { ...match, status: 'cancelled', revision: match.revision + 1 } : match),
+    }, 'team.archived');
+  }, [persist]);
 
   const regenerateSchedule = useCallback(async () => {
-    if (!admin) throw new Error('Нужен вход администратора');
-    const activeTeams = bundle.teams.filter((team) => team.active !== false);
-    const currentSignature = bundle.matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|');
-    let matches = generateRoundRobin(activeTeams, bundle.tournament);
-    for (let attempt = 0; attempt < 4 && matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|') === currentSignature; attempt += 1) {
-      matches = generateRoundRobin(activeTeams, bundle.tournament);
-    }
+    requireAdmin();
+    const current = bundleRef.current;
+    const activeTeams = current.teams.filter((team) => team.active !== false);
+    const currentSignature = current.matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|');
+    let matches = generateRoundRobin(activeTeams, current.tournament);
+    for (let attempt = 0; attempt < 4 && matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|') === currentSignature; attempt += 1) matches = generateRoundRobin(activeTeams, current.tournament);
     if (matches.length > 1 && matches.map((match) => `${match.teamAId}:${match.teamBId}`).join('|') === currentSignature) {
       const plannedTimes = matches.map((match) => match.plannedStart);
       [matches[0], matches[1]] = [matches[1], matches[0]];
       matches = matches.map((match, index) => ({ ...match, id: `match-${index + 1}`, order: index + 1, plannedStart: plannedTimes[index], status: index === 0 ? 'next' : 'scheduled' }));
     }
-    if (isDemo) setBundle((state) => ({ ...state, matches }));
-    else { const { replaceSchedule } = await import('./firebase/repository'); await replaceSchedule(bundle.tournament.id, matches, admin); }
-  }, [admin, bundle, isDemo]);
+    return persist({ ...current, matches }, 'schedule.generated');
+  }, [persist]);
 
-  const saveSchedule = useCallback(async (matches: Match[]) => {
-    if (!admin) throw new Error('Нужен вход администратора');
-    if (isDemo) setBundle((state) => ({ ...state, matches }));
-    else { const { replaceSchedule } = await import('./firebase/repository'); await replaceSchedule(bundle.tournament.id, matches, admin); }
-  }, [admin, bundle.tournament.id, isDemo]);
-
-  const restore = useCallback(async (next: TournamentBundle) => {
-    if (!admin) throw new Error('Нужен вход администратора');
-    if (isDemo) setBundle(next); else { const { importTournament } = await import('./firebase/repository'); await importTournament(next, admin); }
-  }, [admin, isDemo]);
-
-  const resetDemo = useCallback(() => { if (isDemo) { localStorage.removeItem(DEMO_KEY); setBundle(demoBundle); } }, [isDemo]);
+  const saveSchedule = useCallback(async (matches: Match[]) => persist({ ...bundleRef.current, matches }, 'schedule.reordered'), [persist]);
+  const restore = useCallback(async (next: TournamentBundle) => persist({ ...next, tournament: { ...next.tournament, id: bundleRef.current.tournament.id } }, 'tournament.imported'), [persist]);
+  const resetDemo = useCallback(() => {
+    if (!isDemo) return;
+    localStorage.removeItem(DEMO_KEY);
+    bundleRef.current = demoBundle;
+    setBundle(demoBundle);
+  }, [isDemo]);
 
   return useMemo(() => ({ bundle, admin, loading, error, isDemo, login, logout, mutateMatch, addTeam, removeTeam, regenerateSchedule, saveSchedule, restore, resetDemo }), [bundle, admin, loading, error, isDemo, login, logout, mutateMatch, addTeam, removeTeam, regenerateSchedule, saveSchedule, restore, resetDemo]);
 }

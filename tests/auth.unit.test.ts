@@ -1,0 +1,21 @@
+import { describe, expect, it } from 'vitest';
+import { derivePinHash, signSession, verifySession } from '../worker/auth';
+
+describe('Cloudflare admin auth', () => {
+  it('derives the same PBKDF2 hash as the admin bootstrap script', async () => {
+    await expect(derivePinHash('12345678', 'dGVzdC1zYWx0LTEyMzQ1Ng', 120_000))
+      .resolves.toBe('SRFyGW03PFPQT1EgBTVMndS4wDVIPN62mVGXDagJgFg');
+  });
+
+  it('accepts a signed active session and rejects tampering', async () => {
+    const secret = 'test-session-secret';
+    const token = await signSession({ uid: 'admin-1', displayName: 'Организатор', exp: Date.now() + 60_000 }, secret);
+    await expect(verifySession(token, secret)).resolves.toMatchObject({ uid: 'admin-1', displayName: 'Организатор' });
+    await expect(verifySession(`${token.slice(0, -1)}x`, secret)).resolves.toBeUndefined();
+  });
+
+  it('rejects an expired session', async () => {
+    const token = await signSession({ uid: 'admin-1', displayName: 'Организатор', exp: Date.now() - 1 }, 'test-session-secret');
+    await expect(verifySession(token, 'test-session-secret')).resolves.toBeUndefined();
+  });
+});
