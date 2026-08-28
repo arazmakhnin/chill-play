@@ -1,27 +1,33 @@
-# Развёртывание Firebase
+# Развёртывание Cloudflare
 
 ## Первый запуск
 
-1. Создать Firebase-проект на бесплатном Spark-плане.
-2. Создать Firestore Standard в регионе `europe-west8` (Милан).
-3. Включить Email/Password в Firebase Authentication.
-4. Зарегистрировать Web App и перенести его параметры в `.env.local` по образцу `.env.example`; в `NEXT_PUBLIC_SITE_URL` указать итоговый адрес `.web.app`.
-5. Скопировать `.firebaserc.example` в `.firebaserc` и указать реальный project ID.
-6. Выполнить `npm run deploy`.
+1. Авторизоваться: `npx wrangler login`.
+2. Создать D1: `npx wrangler d1 create chill-play`.
+3. Перенести выданный `database_id` в `cloudflare.worker.jsonc`.
+4. Применить схему: `npm run db:migrate:remote`.
+5. Создать секрет подписи сессий: `npx wrangler secret put SESSION_SECRET --config cloudflare.worker.jsonc`.
+6. Создать первого администратора: `npm run admin:create`.
+7. Опубликовать: `npm run deploy`.
+
+Worker отдаёт сайт, API и WebSocket на одном автоматически выданном HTTPS-адресе `*.workers.dev`. D1 и Durable Object привязаны через `cloudflare.worker.jsonc`.
 
 ## Администраторы
 
-Администратор создаётся как Firebase Auth user с внутренним email `<login>@chill-play.invalid` и PIN в качестве пароля. Затем его UID добавляется в закрытый документ `admins/{uid}`:
+По умолчанию команда создаёт логин `admin`, отображаемое имя «Администратор» и случайный 8-значный PIN, который печатается один раз в терминале.
 
-```json
-{
-  "displayName": "Имя администратора",
-  "active": true
-}
+Параметры можно задать окружением:
+
+```bash
+ADMIN_LOGIN=organizer ADMIN_NAME="Организатор" ADMIN_PIN=12345678 npm run admin:create
 ```
 
-Эту операцию выполняет bootstrap-скрипт или владелец проекта; публичное приложение не может назначать администраторов.
+Повторный запуск с тем же логином безопасно заменяет PIN и активирует администратора. PIN и хеши не записываются в исходный код.
+
+## Обновления
+
+Для следующей версии достаточно выполнить `npm run deploy`. Если менялась `db/schema.ts`, сначала запускаются `npm run db:generate` и `npm run db:migrate:remote`; сгенерированная миграция коммитится вместе с кодом.
 
 ## Резервирование
 
-На Spark автоматические резервные копии недоступны. Перед турниром и после его завершения администратор скачивает JSON-экспорт из приложения.
+Перед турниром и после его завершения администратор скачивает JSON-экспорт из приложения. D1 также создаёт резервную точку перед применением каждой миграции.

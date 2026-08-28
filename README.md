@@ -2,6 +2,8 @@
 
 Мобильное веб-приложение для кругового парного теннисного турнира: публичный live-счёт, расписание, результаты, таблица и закрытая админская панель.
 
+Production-инфраструктура работает на Cloudflare: Worker отдаёт сайт и API, D1 хранит данные, Durable Object рассылает realtime-обновления подключённым зрителям.
+
 ## Локальный запуск
 
 ```bash
@@ -9,19 +11,25 @@ npm install
 npm run dev
 ```
 
-Без `.env.local` приложение работает в демонстрационном режиме. Вход администратора: `admin`, PIN `12345678`. Демо-данные сохраняются только в браузере и не используются в production.
+Обычный локальный запуск использует демонстрационный режим. Вход администратора: `admin`, PIN `12345678`. Демо-данные сохраняются только в браузере и не используются в production.
 
-Для подключения Firebase скопируйте `.env.example` в `.env.local`, заполните конфигурацию Web App и запустите приложение заново. Команды и порядок публикации описаны в [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+Для production-подобного запуска с локальными Worker и D1:
+
+```bash
+npm run dev:cloudflare
+```
 
 ## Основные команды
 
-- `npm run dev` — локальная разработка.
+- `npm run dev` — быстрая разработка интерфейса с локальными демо-данными.
+- `npm run dev:cloudflare` — production-подобный запуск с локальной D1.
 - `npm test` — тесты турнирной логики.
 - `npm run lint` — статическая проверка.
-- `npm run build` — статическая production-сборка в `dist/client/`.
-- `npm run emulators` — локальные Firebase Auth, Firestore и Hosting.
-- `npm run deploy:preview` — временный адрес Firebase Hosting.
-- `npm run deploy` — публикация сайта и правил Firestore.
+- `npm run build` — production-сборка в `dist/client/`.
+- `npm run db:generate` — генерация SQL-миграции из `db/schema.ts`.
+- `npm run db:migrate:remote` — применение миграций к Cloudflare D1.
+- `npm run admin:create` — создание или обновление администратора в удалённой D1.
+- `npm run deploy` — сборка и публикация Cloudflare Worker.
 
 ## Документация
 
