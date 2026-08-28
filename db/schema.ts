@@ -13,7 +13,7 @@ export const admins = sqliteTable('admins', {
   displayName: text('display_name').notNull(),
   pinSalt: text('pin_salt').notNull(),
   pinHash: text('pin_hash').notNull(),
-  pinIterations: integer('pin_iterations').notNull().default(120000),
+  pinIterations: integer('pin_iterations').notNull().default(100000),
   active: integer('active').notNull().default(1),
   createdAt: text('created_at').notNull(),
 }, (table) => [uniqueIndex('idx_admins_login').on(table.login)]);

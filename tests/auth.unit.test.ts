@@ -3,8 +3,8 @@ import { derivePinHash, signSession, verifySession } from '../worker/auth';
 
 describe('Cloudflare admin auth', () => {
   it('derives the same PBKDF2 hash as the admin bootstrap script', async () => {
-    await expect(derivePinHash('12345678', 'dGVzdC1zYWx0LTEyMzQ1Ng', 120_000))
-      .resolves.toBe('SRFyGW03PFPQT1EgBTVMndS4wDVIPN62mVGXDagJgFg');
+    await expect(derivePinHash('12345678', 'dGVzdC1zYWx0LTEyMzQ1Ng', 100_000))
+      .resolves.toBe('jb7YO-_mskx-d1dGd_MJGV8GdLIodP0LwX2eOtkXj3Y');
   });
 
   it('accepts a signed active session and rejects tampering', async () => {

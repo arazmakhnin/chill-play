@@ -10,7 +10,8 @@ if (!/^\d{8}$/.test(pin)) throw new Error('ADMIN_PIN должен состоят
 
 const escapeSql = (value) => `'${String(value).replaceAll("'", "''")}'`;
 const salt = randomBytes(16).toString('base64url');
-const iterations = 120_000;
+// Cloudflare Workers Web Crypto supports PBKDF2 iteration counts up to 100,000.
+const iterations = 100_000;
 const hash = pbkdf2Sync(pin, Buffer.from(salt, 'base64url'), iterations, 32, 'sha256').toString('base64url');
 const now = new Date().toISOString();
 const sql = `INSERT INTO admins (id, login, display_name, pin_salt, pin_hash, pin_iterations, active, created_at)
