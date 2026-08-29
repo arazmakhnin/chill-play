@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateRoundRobin, recalculatePlannedTimes, reschedulePlannedTimes, scheduledStartIso } from '../lib/domain/schedule';
-import { changeGames, isValidCompletedScore, winnerFromScore } from '../lib/domain/scoring';
+import { changeGames, isValidCompletedScore, resultGames, winnerFromScore } from '../lib/domain/scoring';
 import { calculateStandings } from '../lib/domain/standings';
 import { addTeamToBundle, nextTeamLetter, teamLetterFromIndex } from '../lib/domain/teams';
 import type { Match, Team, TournamentBundle } from '../lib/domain/types';
@@ -142,6 +142,11 @@ describe('счёт', () => {
     expect(winnerFromScore({ gamesA: 3, gamesB: 3, tiebreakA: 5, tiebreakB: 2, forcedTiebreak: true }, 'a', 'b')).toBe('a');
   });
 
+  it('считает выигранный тай-брейк одним итоговым геймом', () => {
+    expect(resultGames({ gamesA: 5, gamesB: 5, tiebreakA: 4, tiebreakB: 5 })).toEqual({ gamesA: 5, gamesB: 6 });
+    expect(resultGames({ gamesA: 4, gamesB: 4, tiebreakA: 5, tiebreakB: 3, forcedTiebreak: true })).toEqual({ gamesA: 5, gamesB: 4 });
+  });
+
   it('определяет лидера при сохранении с любым неравным счётом', () => {
     expect(winnerFromScore({ gamesA: 4, gamesB: 3 }, 'a', 'b')).toBe('a');
     expect(winnerFromScore({ gamesA: 1, gamesB: 2 }, 'a', 'b')).toBe('b');
@@ -180,6 +185,18 @@ describe('таблица', () => {
     ]);
     expect(result[0].teamId).toBe('team-1');
     expect(result[0].wins).toBe(1);
+  });
+
+  it('пересчитывает уже сохранённый тай-брейк в решающий гейм без изменения матча', () => {
+    const legacyMatch = makeMatch('1', 'team-1', 'team-2', 5, 5, 'team-2');
+    legacyMatch.score = { gamesA: 5, gamesB: 5, tiebreakA: 4, tiebreakB: 5 };
+    const result = calculateStandings(teams(2), [legacyMatch]);
+    const first = result.find((row) => row.teamId === 'team-1');
+    const second = result.find((row) => row.teamId === 'team-2');
+
+    expect(first).toMatchObject({ gamesWon: 5, gamesLost: 6, gameDifference: -1 });
+    expect(second).toMatchObject({ gamesWon: 6, gamesLost: 5, gameDifference: 1 });
+    expect(legacyMatch.score).toEqual({ gamesA: 5, gamesB: 5, tiebreakA: 4, tiebreakB: 5 });
   });
 
   it('для трёх пар сначала использует разницу геймов', () => {

@@ -1,4 +1,5 @@
 import type { Match, Standing, Team } from './types';
+import { resultGames } from './scoring';
 
 type StandingWithoutPlace = Omit<Standing, 'place'>;
 type RankedSegment = { rows: StandingWithoutPlace[]; requiresTiebreak: boolean };
@@ -17,9 +18,10 @@ export function calculateStandings(teams: Team[], matches: Match[]): Standing[] 
     const teamA = table.get(match.teamAId);
     const teamB = table.get(match.teamBId);
     if (!teamA || !teamB) return;
+    const games = resultGames(match.score);
     teamA.played += 1; teamB.played += 1;
-    teamA.gamesWon += match.score.gamesA; teamA.gamesLost += match.score.gamesB;
-    teamB.gamesWon += match.score.gamesB; teamB.gamesLost += match.score.gamesA;
+    teamA.gamesWon += games.gamesA; teamA.gamesLost += games.gamesB;
+    teamB.gamesWon += games.gamesB; teamB.gamesLost += games.gamesA;
     if (match.winnerTeamId === match.teamAId) {
       teamA.wins += 1; teamA.setsWon += 1; teamB.losses += 1; teamB.setsLost += 1;
     } else {

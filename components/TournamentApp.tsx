@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Ban, CalendarDays, Check, CheckCircle2, CircleUserRound, Clock3, Download, LogOut, Minus, Play, Plus, Radio, RefreshCcw, Settings2, Trash2, Trophy, Upload, UsersRound, WifiOff, X } from 'lucide-react';
 import { calculateStandings } from '../lib/domain/standings';
 import { recalculatePlannedTimes, reschedulePlannedTimes, scheduledStartIso } from '../lib/domain/schedule';
-import { changeGames, winnerFromScore } from '../lib/domain/scoring';
+import { changeGames, resultGames, winnerFromScore } from '../lib/domain/scoring';
 import { teamLetter } from '../lib/domain/teams';
 import type { Match, Team, TournamentBundle } from '../lib/domain/types';
 import { tournamentBundleSchema } from '../lib/schemas';
@@ -101,7 +101,8 @@ function MatchRow({ match, teams }: { match: Match; teams: Team[] }) {
   }[visualStatus];
   const showScore = match.status === 'completed' || match.status === 'live';
   const hasTiebreak = match.score.forcedTiebreak || match.score.tiebreakA !== undefined || match.score.tiebreakB !== undefined;
-  const scoreLabel = `${match.score.gamesA}:${match.score.gamesB}${hasTiebreak ? ` · ТБ ${match.score.tiebreakA ?? '—'}:${match.score.tiebreakB ?? '—'}` : ''}`;
+  const games = match.status === 'completed' ? resultGames(match.score) : match.score;
+  const scoreLabel = `${games.gamesA}:${games.gamesB}${hasTiebreak ? ` · ТБ ${match.score.tiebreakA ?? '—'}:${match.score.tiebreakB ?? '—'}` : ''}`;
   return <article className={`match-card match-card--${visualStatus}`}><div className="flex items-center justify-between gap-3 text-xs"><span className="match-status">{status.icon}{status.label}</span><span className="font-semibold text-muted">Матч № {match.order}</span><time className="ml-auto text-muted">{formatTime(match.plannedStart)}</time></div><div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3"><TeamIdentity teamId={match.teamAId} teams={teams} /><span className={`match-score match-score--${visualStatus}`}>{showScore ? scoreLabel : 'VS'}</span><TeamIdentity teamId={match.teamBId} teams={teams} align="right" /></div></article>;
 }
 

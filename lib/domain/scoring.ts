@@ -25,6 +25,15 @@ export function winnerFromScore(score: MatchScore, teamAId: string, teamBId: str
   return score.tiebreakA > score.tiebreakB ? teamAId : teamBId;
 }
 
+export function resultGames(score: MatchScore) {
+  if (score.gamesA !== score.gamesB || score.tiebreakA === undefined || score.tiebreakB === undefined || score.tiebreakA === score.tiebreakB) {
+    return { gamesA: score.gamesA, gamesB: score.gamesB };
+  }
+  return score.tiebreakA > score.tiebreakB
+    ? { gamesA: score.gamesA + 1, gamesB: score.gamesB }
+    : { gamesA: score.gamesA, gamesB: score.gamesB + 1 };
+}
+
 export function changeGames(score: MatchScore, side: 'A' | 'B', delta: 1 | -1): MatchScore {
   if (score.forcedTiebreak || score.tiebreakA !== undefined || score.tiebreakB !== undefined) return score;
   if (delta === 1 && (isValidCompletedScore(score) || (score.gamesA === 5 && score.gamesB === 5))) return score;
