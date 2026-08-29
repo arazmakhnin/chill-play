@@ -35,10 +35,10 @@ export function calculateStandings(teams: Team[], matches: Match[]): Standing[] 
     || (match.teamAId === right.teamId && match.teamBId === left.teamId),
   )?.winnerTeamId;
 
-  const resolveHeadToHead = (group: StandingWithoutPlace[]): RankedSegment[] => {
-    if (group.length !== 2) return [{ rows: group, requiresTiebreak: roundRobinComplete && group.length > 1 }];
+  const resolveHeadToHead = (group: StandingWithoutPlace[]): RankedSegment[] | undefined => {
+    if (group.length !== 2) return undefined;
     const winner = headToHeadWinner(group[0] as Standing, group[1] as Standing);
-    if (!winner) return [{ rows: group, requiresTiebreak: roundRobinComplete }];
+    if (!winner) return undefined;
     return winner === group[0].teamId
       ? [{ rows: [group[0]], requiresTiebreak: false }, { rows: [group[1]], requiresTiebreak: false }]
       : [{ rows: [group[1]], requiresTiebreak: false }, { rows: [group[0]], requiresTiebreak: false }];
@@ -46,20 +46,19 @@ export function calculateStandings(teams: Team[], matches: Match[]): Standing[] 
 
   const resolveMultiple = (group: StandingWithoutPlace[], criterionIndex = 0): RankedSegment[] => {
     if (group.length <= 1) return [{ rows: group, requiresTiebreak: false }];
-    if (group.length === 2) return resolveHeadToHead(group);
     const criteria = [(row: StandingWithoutPlace) => row.gameDifference, (row: StandingWithoutPlace) => row.gamesWon];
     if (criterionIndex >= criteria.length) {
       const stable = [...group].sort((left, right) => left.teamId.localeCompare(right.teamId, 'en'));
       return [{ rows: stable, requiresTiebreak: roundRobinComplete }];
     }
     return groupByValue(group, criteria[criterionIndex]).flatMap((subgroup) => {
-      if (subgroup.length === 2) return resolveHeadToHead(subgroup);
+      if (subgroup.length === 2) return resolveHeadToHead(subgroup) ?? resolveMultiple(subgroup, criterionIndex + 1);
       return resolveMultiple(subgroup, criterionIndex + 1);
     });
   };
 
   const segments = groupByValue(rows, (row) => row.wins).flatMap((group) =>
-    group.length === 2 ? resolveHeadToHead(group) : resolveMultiple(group),
+    group.length === 2 ? resolveHeadToHead(group) ?? resolveMultiple(group) : resolveMultiple(group),
   );
   let nextPlace = 1;
   return segments.flatMap((segment) => {

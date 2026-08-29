@@ -187,6 +187,27 @@ describe('таблица', () => {
     expect(result[0].wins).toBe(1);
   });
 
+  it('при отсутствии личной встречи двух пар использует разницу геймов', () => {
+    const result = calculateStandings(teams(4), [
+      makeMatch('1', 'team-1', 'team-3', 6, 4),
+      makeMatch('2', 'team-2', 'team-4', 6, 0),
+    ]);
+
+    expect(result.map((row) => row.teamId)).toEqual(['team-2', 'team-1', 'team-3', 'team-4']);
+    expect(result.map((row) => row.gameDifference)).toEqual([6, 2, -2, -6]);
+  });
+
+  it('при отсутствии личной встречи и равной разнице использует выигранные геймы', () => {
+    const result = calculateStandings(teams(4), [
+      makeMatch('1', 'team-1', 'team-3', 6, 4),
+      makeMatch('2', 'team-2', 'team-4', 4, 2),
+    ]);
+
+    expect(result.map((row) => row.teamId)).toEqual(['team-1', 'team-2', 'team-3', 'team-4']);
+    expect(result.slice(0, 2).map((row) => row.gameDifference)).toEqual([2, 2]);
+    expect(result.slice(0, 2).map((row) => row.gamesWon)).toEqual([6, 4]);
+  });
+
   it('пересчитывает уже сохранённый тай-брейк в решающий гейм без изменения матча', () => {
     const legacyMatch = makeMatch('1', 'team-1', 'team-2', 5, 5, 'team-2');
     legacyMatch.score = { gamesA: 5, gamesB: 5, tiebreakA: 4, tiebreakB: 5 };
