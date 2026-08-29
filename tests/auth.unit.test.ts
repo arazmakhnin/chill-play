@@ -11,7 +11,8 @@ describe('Cloudflare admin auth', () => {
     const secret = 'test-session-secret';
     const token = await signSession({ uid: 'admin-1', displayName: 'Организатор', exp: Date.now() + 60_000 }, secret);
     await expect(verifySession(token, secret)).resolves.toMatchObject({ uid: 'admin-1', displayName: 'Организатор' });
-    await expect(verifySession(`${token.slice(0, -1)}x`, secret)).resolves.toBeUndefined();
+    const replacement = token.endsWith('x') ? 'y' : 'x';
+    await expect(verifySession(`${token.slice(0, -1)}${replacement}`, secret)).resolves.toBeUndefined();
   });
 
   it('rejects an expired session', async () => {

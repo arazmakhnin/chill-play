@@ -20,6 +20,7 @@ export function TournamentApp() {
   const { bundle } = data;
   const [view, setView] = useState<View>('home');
   const [loginOpen, setLoginOpen] = useState(false);
+  const [checkingAdmin, setCheckingAdmin] = useState(false);
   const [online, setOnline] = useState(true);
   const [toast, setToast] = useState<string>();
   const previousLive = useRef<string | undefined>(undefined);
@@ -28,6 +29,7 @@ export function TournamentApp() {
   const publicBundle = useMemo(() => ({ ...bundle, matches: displayMatches }), [bundle, displayMatches]);
   const liveMatch = displayMatches.find((match) => match.status === 'live');
   const nextMatch = displayMatches.find((match) => match.status === 'next') ?? displayMatches.find((match) => match.status === 'scheduled');
+  const visibleView = view === 'admin' && !data.admin ? 'home' : view;
 
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -38,15 +40,32 @@ export function TournamentApp() {
   useEffect(() => { if (liveMatch && previousLive.current && previousLive.current !== liveMatch.id) setToast('Начался новый матч'); previousLive.current = liveMatch?.id; }, [liveMatch]);
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(undefined), 3200); return () => window.clearTimeout(timer); }, [toast]);
 
+  const openAdmin = async () => {
+    if (data.admin) {
+      setView('admin');
+      return;
+    }
+    try {
+      setCheckingAdmin(true);
+      const identity = await data.refreshAdmin();
+      if (identity) setView('admin');
+      else setLoginOpen(true);
+    } catch {
+      setToast('Не удалось проверить сессию. Проверьте интернет.');
+    } finally {
+      setCheckingAdmin(false);
+    }
+  };
+
   if (data.loading) return <LoadingScreen />;
   return <main className="min-h-screen bg-page pb-24 text-ink print:pb-0">
-    <header className="sticky top-0 z-20 border-b border-line/80 bg-page/92 backdrop-blur-xl print:static"><div className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-4 sm:px-8"><button className="text-left" onClick={() => setView('home')}><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Теннисный турнир</p><h1 className="mt-0.5 text-xl font-semibold tracking-[-0.035em]">{bundle.tournament.name}</h1></button><div className="flex items-center gap-2">{!online && <span className="flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700"><WifiOff size={13} /> Offline</span>}{data.isDemo && <span className="hidden rounded-full bg-stone-soft px-2.5 py-1.5 text-xs font-semibold text-muted sm:block">Демо</span>}<button aria-label="Администрирование" className={`icon-button ${data.admin ? 'border-accent-border bg-accent-soft text-accent-strong' : ''}`} onClick={() => data.admin ? setView('admin') : setLoginOpen(true)}>{data.admin ? <Settings2 size={18} /> : <CircleUserRound size={19} />}</button></div></div></header>
+    <header className="sticky top-0 z-20 border-b border-line/80 bg-page/92 backdrop-blur-xl print:static"><div className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-4 sm:px-8"><button className="text-left" onClick={() => setView('home')}><p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Теннисный турнир</p><h1 className="mt-0.5 text-xl font-semibold tracking-[-0.035em]">{bundle.tournament.name}</h1></button><div className="flex items-center gap-2">{!online && <span className="flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700"><WifiOff size={13} /> Offline</span>}{data.isDemo && <span className="hidden rounded-full bg-stone-soft px-2.5 py-1.5 text-xs font-semibold text-muted sm:block">Демо</span>}<button aria-label="Администрирование" disabled={checkingAdmin} className={`icon-button disabled:cursor-wait disabled:opacity-60 ${data.admin ? 'border-accent-border bg-accent-soft text-accent-strong' : ''}`} onClick={() => void openAdmin()}>{checkingAdmin ? <RefreshCcw className="animate-spin" size={18} /> : data.admin ? <Settings2 size={18} /> : <CircleUserRound size={19} />}</button></div></div></header>
     {data.error && <div className="mx-auto mt-4 max-w-5xl px-4 sm:px-8"><Notice tone="error">{data.error}</Notice></div>}
-    {view === 'home' && <HomeView bundle={publicBundle} standings={standings} liveMatch={liveMatch} nextMatch={nextMatch} onShowStandings={() => setView('standings')} />}
-    {view === 'matches' && <MatchesView bundle={publicBundle} />}
-    {view === 'standings' && <StandingsView bundle={bundle} standings={standings} />}
-    {view === 'admin' && data.admin && <AdminView data={data} notify={setToast} />}
-    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-4 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl print:hidden"><div className="mx-auto grid max-w-md grid-cols-3"><NavButton active={view === 'home'} label="Главная" icon={<Trophy size={18} />} onClick={() => setView('home')} /><NavButton active={view === 'matches'} label="Матчи" icon={<CalendarDays size={18} />} onClick={() => setView('matches')} /><NavButton active={view === 'standings'} label="Таблица" icon={<UsersRound size={18} />} onClick={() => setView('standings')} /></div></nav>
+    {visibleView === 'home' && <HomeView bundle={publicBundle} standings={standings} liveMatch={liveMatch} nextMatch={nextMatch} onShowStandings={() => setView('standings')} />}
+    {visibleView === 'matches' && <MatchesView bundle={publicBundle} />}
+    {visibleView === 'standings' && <StandingsView bundle={bundle} standings={standings} />}
+    {visibleView === 'admin' && data.admin && <AdminView data={data} notify={setToast} />}
+    <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-4 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl print:hidden"><div className="mx-auto grid max-w-md grid-cols-3"><NavButton active={visibleView === 'home'} label="Главная" icon={<Trophy size={18} />} onClick={() => setView('home')} /><NavButton active={visibleView === 'matches'} label="Матчи" icon={<CalendarDays size={18} />} onClick={() => setView('matches')} /><NavButton active={visibleView === 'standings'} label="Таблица" icon={<UsersRound size={18} />} onClick={() => setView('standings')} /></div></nav>
     {loginOpen && <LoginModal isDemo={data.isDemo} onClose={() => setLoginOpen(false)} onLogin={async (login, pin) => { await data.login(login, pin); setLoginOpen(false); setView('admin'); }} />}
     {toast && <div role="status" className="fixed bottom-24 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-medium text-white shadow-xl"><Check size={16} />{toast}</div>}
   </main>;

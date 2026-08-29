@@ -51,6 +51,17 @@ function sessionCookie(token: string, maxAge: number) {
   return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
 }
 
+function sessionTtl(env: Env) {
+  const configured = Number(env.SESSION_TTL_SECONDS || 43_200);
+  return Number.isFinite(configured) && configured > 0 ? Math.trunc(configured) : 43_200;
+}
+
+async function sessionResponse(identity: AdminIdentity, env: Env) {
+  const ttl = sessionTtl(env);
+  const token = await signSession({ ...identity, exp: Date.now() + ttl * 1000 }, env.SESSION_SECRET);
+  return json({ admin: identity }, 200, { 'Set-Cookie': sessionCookie(token, ttl) });
+}
+
 async function ensureTournament(env: Env) {
   const id = env.TOURNAMENT_ID || 'main';
   const initial: TournamentBundle = { ...productionBundle, tournament: { ...productionBundle.tournament, id } };
@@ -103,10 +114,14 @@ async function login(request: Request, env: Env) {
   }
 
   await env.DB.prepare('DELETE FROM login_attempts WHERE key = ?').bind(key).run();
-  const ttl = Number(env.SESSION_TTL_SECONDS || 43_200);
   const identity = { uid: admin.id, displayName: admin.display_name };
-  const token = await signSession({ ...identity, exp: Date.now() + ttl * 1000 }, env.SESSION_SECRET);
-  return json({ admin: identity }, 200, { 'Set-Cookie': sessionCookie(token, ttl) });
+  return sessionResponse(identity, env);
+}
+
+async function authStatus(request: Request, env: Env) {
+  const admin = await currentAdmin(request, env);
+  if (!admin) return json({ admin: null });
+  return sessionResponse(admin, env);
 }
 
 async function saveTournament(request: Request, env: Env) {
@@ -190,7 +205,7 @@ async function api(request: Request, env: Env) {
     if (!sameOrigin(request)) return error('Недопустимый источник запроса', 403);
     return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
   }
-  if (url.pathname === '/api/auth/me' && request.method === 'GET') return json({ admin: await currentAdmin(request, env) ?? null });
+  if (url.pathname === '/api/auth/me' && request.method === 'GET') return authStatus(request, env);
   if (url.pathname === '/api/teams' && request.method === 'POST') return createTeam(request, env);
   if (url.pathname === '/api/tournament' && request.method === 'PUT') return saveTournament(request, env);
   return error('Маршрут не найден', 404);

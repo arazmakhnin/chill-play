@@ -14,6 +14,13 @@ interface RemoteState {
   version: number;
 }
 
+class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
 function loadDemo() {
   if (typeof window === 'undefined') return demoBundle;
   try { return JSON.parse(localStorage.getItem(DEMO_KEY) ?? '') as TournamentBundle; } catch { return demoBundle; }
@@ -22,7 +29,7 @@ function loadDemo() {
 async function apiRequest<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, { credentials: 'include', cache: 'no-store', ...init, headers: { 'Content-Type': 'application/json', ...init?.headers } });
   const payload = await response.json().catch(() => ({})) as T & { error?: string };
-  if (!response.ok) throw new Error(payload.error ?? 'Не удалось связаться с сервером');
+  if (!response.ok) throw new ApiError(payload.error ?? 'Не удалось связаться с сервером', response.status);
   return payload;
 }
 
@@ -35,7 +42,31 @@ export function useTournament() {
   const bundleRef = useRef(bundle);
   const versionRef = useRef(version);
   const adminRef = useRef(admin);
+  const adminRefreshRef = useRef<Promise<AdminIdentity | undefined> | undefined>(undefined);
   const isDemo = !useCloudflare;
+
+  const clearAdmin = useCallback(() => {
+    adminRef.current = undefined;
+    setAdmin(undefined);
+  }, []);
+
+  const refreshAdmin = useCallback(() => {
+    if (isDemo) return Promise.resolve(adminRef.current);
+    if (adminRefreshRef.current) return adminRefreshRef.current;
+
+    const request = apiRequest<{ admin: AdminIdentity | null }>('/api/auth/me')
+      .then((result) => {
+        const identity = result.admin ?? undefined;
+        adminRef.current = identity;
+        setAdmin(identity);
+        return identity;
+      })
+      .finally(() => {
+        if (adminRefreshRef.current === request) adminRefreshRef.current = undefined;
+      });
+    adminRefreshRef.current = request;
+    return request;
+  }, [isDemo]);
 
   const applyState = useCallback((next: RemoteState) => {
     if (next.version <= versionRef.current) return;
@@ -67,6 +98,7 @@ export function useTournament() {
     let reconnectTimer: number | undefined;
     let heartbeatTimer: number | undefined;
     const refreshSilently = () => { if (!cancelled && document.visibilityState === 'visible') void refreshRemote().catch(() => undefined); };
+    const refreshAdminSilently = () => { if (!cancelled && document.visibilityState === 'visible') void refreshAdmin().catch(() => undefined); };
     const stopHeartbeat = () => { if (heartbeatTimer) window.clearInterval(heartbeatTimer); heartbeatTimer = undefined; };
     const connect = () => {
       if (cancelled) return;
@@ -94,17 +126,14 @@ export function useTournament() {
     const resume = () => {
       if (document.visibilityState !== 'visible') return;
       refreshSilently();
+      refreshAdminSilently();
       if (!socket || socket.readyState === WebSocket.CLOSED) connect();
     };
 
     const initialLoad = window.requestAnimationFrame(() => {
       void Promise.all([
         refreshRemote(),
-        apiRequest<{ admin: AdminIdentity | null }>('/api/auth/me').then((result) => {
-          const identity = result.admin ?? undefined;
-          adminRef.current = identity;
-          setAdmin(identity);
-        }),
+        refreshAdmin().catch(() => undefined),
       ]).catch((cause) => setError(cause instanceof Error ? cause.message : 'Не удалось загрузить турнир')).finally(() => setLoading(false));
     });
     connect();
@@ -123,7 +152,7 @@ export function useTournament() {
       document.removeEventListener('visibilitychange', resume);
       socket?.close();
     };
-  }, [isDemo, refreshRemote]);
+  }, [isDemo, refreshAdmin, refreshRemote]);
 
   useEffect(() => {
     if (isDemo && typeof window !== 'undefined') localStorage.setItem(DEMO_KEY, JSON.stringify(bundle));
@@ -148,10 +177,11 @@ export function useTournament() {
       applyState(next);
       return next.bundle;
     } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) clearAdmin();
       if (cause instanceof Error && cause.message.includes('другой администратор')) await refreshRemote().catch(() => undefined);
       throw cause;
     }
-  }, [applyState, isDemo, refreshRemote]);
+  }, [applyState, clearAdmin, isDemo, refreshRemote]);
 
   const login = useCallback(async (loginName: string, pin: string) => {
     if (isDemo) {
@@ -168,10 +198,12 @@ export function useTournament() {
   }, [isDemo]);
 
   const logout = useCallback(async () => {
-    if (!isDemo) await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' });
-    adminRef.current = undefined;
-    setAdmin(undefined);
-  }, [isDemo]);
+    try {
+      if (!isDemo) await apiRequest('/api/auth/logout', { method: 'POST', body: '{}' });
+    } finally {
+      clearAdmin();
+    }
+  }, [clearAdmin, isDemo]);
 
   const mutateMatch = useCallback(async (matchId: string, updater: (match: Match) => Match, action = 'match.updated') => {
     requireAdmin();
@@ -185,10 +217,15 @@ export function useTournament() {
   const addTeam = useCallback(async (firstName: string, secondName: string) => {
     requireAdmin();
     if (isDemo) return persist(addTeamToBundle(bundleRef.current, firstName, secondName), 'team.created');
-    const next = await apiRequest<RemoteState>('/api/teams', { method: 'POST', body: JSON.stringify({ firstName, secondName }) });
-    applyState(next);
-    return next.bundle;
-  }, [applyState, isDemo, persist]);
+    try {
+      const next = await apiRequest<RemoteState>('/api/teams', { method: 'POST', body: JSON.stringify({ firstName, secondName }) });
+      applyState(next);
+      return next.bundle;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) clearAdmin();
+      throw cause;
+    }
+  }, [applyState, clearAdmin, isDemo, persist]);
 
   const removeTeam = useCallback(async (teamId: string) => {
     requireAdmin();
@@ -223,5 +260,5 @@ export function useTournament() {
     setBundle(demoBundle);
   }, [isDemo]);
 
-  return useMemo(() => ({ bundle, admin, loading, error, isDemo, login, logout, mutateMatch, addTeam, removeTeam, regenerateSchedule, saveSchedule, restore, resetDemo }), [bundle, admin, loading, error, isDemo, login, logout, mutateMatch, addTeam, removeTeam, regenerateSchedule, saveSchedule, restore, resetDemo]);
+  return useMemo(() => ({ bundle, admin, loading, error, isDemo, refreshAdmin, login, logout, mutateMatch, addTeam, removeTeam, regenerateSchedule, saveSchedule, restore, resetDemo }), [bundle, admin, loading, error, isDemo, refreshAdmin, login, logout, mutateMatch, addTeam, removeTeam, regenerateSchedule, saveSchedule, restore, resetDemo]);
 }
