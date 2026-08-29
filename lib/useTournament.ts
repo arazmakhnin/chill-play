@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { demoBundle } from './demo-data';
 import { generateRoundRobin } from './domain/schedule';
-import { nextTeamLetter, teamLetter } from './domain/teams';
-import type { AdminIdentity, Match, Participant, Team, TournamentBundle } from './domain/types';
+import { addTeamToBundle, teamLetter } from './domain/teams';
+import type { AdminIdentity, Match, TournamentBundle } from './domain/types';
 
 const DEMO_KEY = 'chill-play-demo-v1';
 const useCloudflare = process.env.NEXT_PUBLIC_USE_CLOUDFLARE === 'true';
@@ -184,16 +184,11 @@ export function useTournament() {
 
   const addTeam = useCallback(async (firstName: string, secondName: string) => {
     requireAdmin();
-    const current = bundleRef.current;
-    const names = [firstName.trim(), secondName.trim()] as const;
-    if (names.some((name) => name.length < 2)) throw new Error('Введите имена обоих игроков');
-    if (names[0].localeCompare(names[1], 'ru', { sensitivity: 'accent' }) === 0) throw new Error('В паре должны быть два разных игрока');
-    const activeNames = new Set(current.participants.filter((item) => item.active).map((item) => item.name.toLocaleLowerCase('ru')));
-    if (names.some((name) => activeNames.has(name.toLocaleLowerCase('ru')))) throw new Error('Игрок с таким именем уже добавлен');
-    const participants: [Participant, Participant] = names.map((name) => ({ id: crypto.randomUUID(), name, active: true })) as [Participant, Participant];
-    const team: Team = { id: crypto.randomUUID(), participantIds: [participants[0].id, participants[1].id], displayName: `${names[0]} · ${names[1]}`, letter: nextTeamLetter(current.teams), active: true };
-    return persist({ ...current, participants: [...current.participants, ...participants], teams: [...current.teams, team] }, 'team.created');
-  }, [persist]);
+    if (isDemo) return persist(addTeamToBundle(bundleRef.current, firstName, secondName), 'team.created');
+    const next = await apiRequest<RemoteState>('/api/teams', { method: 'POST', body: JSON.stringify({ firstName, secondName }) });
+    applyState(next);
+    return next.bundle;
+  }, [applyState, isDemo, persist]);
 
   const removeTeam = useCallback(async (teamId: string) => {
     requireAdmin();

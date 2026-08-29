@@ -9,7 +9,7 @@ const teams = [['Анна', 'Мария'], ['София', 'Елена'], ['Ол�
 const date = '2026-08-28';
 const tournament = { id: 'demo', name: 'Chill & Play', date, startTime: '10:00', timezone: 'Europe/Belgrade', status: 'in_progress' as const, visibility: 'public' as const, matchDurationMinutes: 45, turnaroundMinutes: 5, updatedAt: '2026-08-28T10:00:00+02:00' };
 const matches = generateRoundRobin(teams, tournament);
-const results = [{ gamesA: 6, gamesB: 3 }, { gamesA: 4, gamesB: 6 }, { gamesA: 7, gamesB: 5 }];
+const results = [{ gamesA: 6, gamesB: 3 }, { gamesA: 4, gamesB: 6 }, { gamesA: 5, gamesB: 5, tiebreakA: 5, tiebreakB: 3 }];
 results.forEach((score, index) => {
   matches[index] = { ...matches[index], status: 'completed', score, winnerTeamId: winnerFromScore(score, matches[index].teamAId, matches[index].teamBId), actualEnd: `2026-08-28T${String(10 + index).padStart(2, '0')}:45:00+02:00` };
 });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { generateRoundRobin, recalculatePlannedTimes, reschedulePlannedTimes, scheduledStartIso } from '../lib/domain/schedule';
-import { isValidCompletedScore, winnerFromScore } from '../lib/domain/scoring';
+import { changeGames, isValidCompletedScore, winnerFromScore } from '../lib/domain/scoring';
 import { calculateStandings } from '../lib/domain/standings';
-import { nextTeamLetter, teamLetterFromIndex } from '../lib/domain/teams';
-import type { Match, Team } from '../lib/domain/types';
+import { addTeamToBundle, nextTeamLetter, teamLetterFromIndex } from '../lib/domain/teams';
+import type { Match, Team, TournamentBundle } from '../lib/domain/types';
 
 const teams = (count: number): Team[] => Array.from({ length: count }, (_, index) => ({
   id: `team-${index + 1}`,
@@ -85,18 +85,85 @@ describe('буквы пар', () => {
   });
 });
 
+describe('добавление пары', () => {
+  const bundleWithFourTeams = (): TournamentBundle => {
+    const activeTeams = teams(4).map((team) => ({ ...team, active: true }));
+    return {
+      tournament: { id: 'main', name: 'Chill & Play', date: '2026-08-28', startTime: '10:00', timezone: 'Europe/Belgrade', status: 'draft', visibility: 'public', matchDurationMinutes: 45, turnaroundMinutes: 5, updatedAt: '2026-08-28T08:00:00.000Z' },
+      participants: activeTeams.flatMap((team, index) => team.participantIds.map((id, playerIndex) => ({ id, name: `Игрок ${index + 1}-${playerIndex + 1}`, active: true }))),
+      teams: [{ ...teams(1)[0], id: 'archived', letter: 'E', active: false }, ...activeTeams],
+      matches: [],
+    };
+  };
+
+  it('добавляет пятую активную пару даже при наличии архивных пар', () => {
+    let id = 0;
+    const result = addTeamToBundle(bundleWithFourTeams(), 'Новый один', 'Новый два', () => `new-${++id}`);
+    expect(result.teams.filter((team) => team.active !== false)).toHaveLength(5);
+    expect(result.teams.at(-1)).toMatchObject({ letter: 'E', displayName: 'Новый один · Новый два', active: true });
+    expect(result.participants.slice(-2)).toEqual([
+      { id: 'new-1', name: 'Новый один', active: true },
+      { id: 'new-2', name: 'Новый два', active: true },
+    ]);
+  });
+
+  it('не добавляет игрока, который уже состоит в активной паре', () => {
+    expect(() => addTeamToBundle(bundleWithFourTeams(), 'Игрок 1-1', 'Новый игрок'))
+      .toThrow('Игрок с таким именем уже добавлен');
+  });
+});
+
 describe('счёт', () => {
   it.each([
     [{ gamesA: 6, gamesB: 0 }, true],
     [{ gamesA: 6, gamesB: 4 }, true],
+    [{ gamesA: 4, gamesB: 3 }, false],
     [{ gamesA: 6, gamesB: 5 }, false],
-    [{ gamesA: 7, gamesB: 5 }, true],
-    [{ gamesA: 7, gamesB: 6 }, false],
-    [{ gamesA: 7, gamesB: 6, tiebreakA: 7, tiebreakB: 4 }, true],
+    [{ gamesA: 5, gamesB: 5 }, false],
+    [{ gamesA: 5, gamesB: 5, tiebreakA: 5, tiebreakB: 0 }, true],
+    [{ gamesA: 5, gamesB: 5, tiebreakA: 5, tiebreakB: 4 }, true],
+    [{ gamesA: 5, gamesB: 5, tiebreakA: 4, tiebreakB: 4 }, false],
+    [{ gamesA: 5, gamesB: 5, tiebreakA: 6, tiebreakB: 4 }, false],
+    [{ gamesA: 3, gamesB: 3, tiebreakA: 5, tiebreakB: 4 }, false],
+    [{ gamesA: 3, gamesB: 3, tiebreakA: 5, tiebreakB: 4, forcedTiebreak: true }, true],
+    [{ gamesA: 3, gamesB: 2, tiebreakA: 5, tiebreakB: 4, forcedTiebreak: true }, false],
+    [{ gamesA: 7, gamesB: 5 }, false],
   ])('проверяет итог %j', (score, valid) => expect(isValidCompletedScore(score)).toBe(valid));
 
-  it('определяет победителя', () => {
+  it('определяет победителя по геймам', () => {
     expect(winnerFromScore({ gamesA: 4, gamesB: 6 }, 'a', 'b')).toBe('b');
+  });
+
+  it('определяет победителя тай-брейка при счёте 5:5', () => {
+    expect(winnerFromScore({ gamesA: 5, gamesB: 5, tiebreakA: 4, tiebreakB: 5 }, 'a', 'b')).toBe('b');
+  });
+
+  it('определяет победителя принудительного тай-брейка', () => {
+    expect(winnerFromScore({ gamesA: 3, gamesB: 3, tiebreakA: 5, tiebreakB: 2, forcedTiebreak: true }, 'a', 'b')).toBe('a');
+  });
+
+  it('определяет лидера при сохранении с любым неравным счётом', () => {
+    expect(winnerFromScore({ gamesA: 4, gamesB: 3 }, 'a', 'b')).toBe('a');
+    expect(winnerFromScore({ gamesA: 1, gamesB: 2 }, 'a', 'b')).toBe('b');
+  });
+
+  it('не назначает победителя при полностью равном сохранённом счёте', () => {
+    expect(winnerFromScore({ gamesA: 4, gamesB: 4 }, 'a', 'b')).toBeUndefined();
+  });
+
+  it('не позволяет продолжить геймы после начала тай-брейка', () => {
+    const score = { gamesA: 5, gamesB: 5 };
+    expect(changeGames(score, 'A', 1)).toBe(score);
+  });
+
+  it('удаляет счёт тай-брейка при исправлении количества геймов', () => {
+    const score = { gamesA: 5, gamesB: 5, tiebreakA: 5, tiebreakB: 4 };
+    expect(changeGames(score, 'A', -1)).toBe(score);
+  });
+
+  it('блокирует изменение геймов после принудительного перехода в тай-брейк', () => {
+    const score = { gamesA: 3, gamesB: 3, forcedTiebreak: true };
+    expect(changeGames(score, 'A', 1)).toBe(score);
   });
 });
 

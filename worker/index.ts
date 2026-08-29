@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { productionBundle } from '../lib/production-data';
 import { tournamentBundleSchema } from '../lib/schemas';
+import { addTeamToBundle } from '../lib/domain/teams';
 import type { AdminIdentity, TournamentBundle } from '../lib/domain/types';
 import { cookieValue, derivePinHash, signSession, verifySession } from './auth';
 import { scriptHashes } from './csp.generated';
@@ -136,6 +137,46 @@ async function saveTournament(request: Request, env: Env) {
   return json({ bundle, version });
 }
 
+async function createTeam(request: Request, env: Env) {
+  if (!sameOrigin(request)) return error('Недопустимый источник запроса', 403);
+  const admin = await currentAdmin(request, env);
+  if (!admin) return error('Нужен вход администратора', 401);
+  const body = await request.json().catch(() => undefined) as { firstName?: unknown; secondName?: unknown } | undefined;
+  if (typeof body?.firstName !== 'string' || typeof body?.secondName !== 'string') return error('Введите имена обоих игроков');
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const current = await ensureTournament(env);
+    let nextBundle: TournamentBundle;
+    try {
+      nextBundle = addTeamToBundle(current.bundle, body.firstName, body.secondName);
+    } catch (cause) {
+      return error(cause instanceof Error ? cause.message : 'Не удалось добавить пару');
+    }
+
+    const updatedAt = new Date().toISOString();
+    const bundle = { ...nextBundle, tournament: { ...nextBundle.tournament, updatedAt } };
+    const parsed = tournamentBundleSchema.safeParse(bundle);
+    if (!parsed.success) return error('Некорректные данные турнира');
+    const result = await env.DB.prepare(`
+      UPDATE tournament_state
+      SET bundle_json = ?, version = version + 1, updated_at = ?
+      WHERE id = ? AND version = ?
+    `).bind(JSON.stringify(parsed.data), updatedAt, env.TOURNAMENT_ID, current.version).run();
+    if (result.meta.changes !== 1) continue;
+
+    const version = current.version + 1;
+    await env.DB.prepare(`
+      INSERT INTO audit_log (id, tournament_id, actor_id, actor_name, action, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).bind(crypto.randomUUID(), env.TOURNAMENT_ID, admin.uid, admin.displayName, 'team.created', updatedAt).run();
+    const hubId = env.TOURNAMENT_HUB.idFromName(env.TOURNAMENT_ID);
+    await env.TOURNAMENT_HUB.get(hubId).fetch(new Request('https://hub.internal/broadcast', { method: 'POST', body: JSON.stringify({ type: 'tournament.updated', version }) }));
+    return json({ bundle: parsed.data, version }, 201);
+  }
+
+  return error('Турнир сейчас обновляется. Повторите добавление пары.', 409);
+}
+
 async function api(request: Request, env: Env) {
   const url = new URL(request.url);
   if (url.pathname === '/api/tournament' && request.method === 'GET') return json(await ensureTournament(env));
@@ -150,6 +191,7 @@ async function api(request: Request, env: Env) {
     return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie('', 0) });
   }
   if (url.pathname === '/api/auth/me' && request.method === 'GET') return json({ admin: await currentAdmin(request, env) ?? null });
+  if (url.pathname === '/api/teams' && request.method === 'POST') return createTeam(request, env);
   if (url.pathname === '/api/tournament' && request.method === 'PUT') return saveTournament(request, env);
   return error('Маршрут не найден', 404);
 }

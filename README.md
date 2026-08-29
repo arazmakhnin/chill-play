@@ -36,6 +36,7 @@ npm run dev:cloudflare
 ## Документация
 
 - [Продукт и правила](docs/PRODUCT.md)
+- [Канонические правила турнира и решения по реализации](docs/TOURNAMENT_RULES.md)
 - [Архитектура](docs/ARCHITECTURE.md)
 - [Развёртывание](docs/DEPLOYMENT.md)
 - [Дизайн-система](docs/DESIGN.md)
