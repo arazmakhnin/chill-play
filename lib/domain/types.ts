@@ -45,6 +45,7 @@ export interface Standing {
   gamesWon: number;
   gamesLost: number;
   gameDifference: number;
+  requiresTiebreak?: boolean;
 }
 
 export interface TournamentBundle {

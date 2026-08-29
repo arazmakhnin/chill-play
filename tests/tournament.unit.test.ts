@@ -168,16 +168,75 @@ describe('счёт', () => {
 });
 
 describe('таблица', () => {
+  const makeMatch = (id: string, a: string, b: string, scoreA: number, scoreB: number, winnerTeamId = scoreA > scoreB ? a : b): Match => ({
+    id, round: 1, order: Number(id), teamAId: a, teamBId: b, status: 'completed', score: { gamesA: scoreA, gamesB: scoreB }, plannedStart: new Date().toISOString(), winnerTeamId, revision: 1,
+  });
+
   it('сортирует по победам и личной встрече', () => {
     const list = teams(3);
-    const makeMatch = (id: string, a: string, b: string, scoreA: number, scoreB: number): Match => ({
-      id, round: 1, order: 1, teamAId: a, teamBId: b, status: 'completed', score: { gamesA: scoreA, gamesB: scoreB }, plannedStart: new Date().toISOString(), winnerTeamId: scoreA > scoreB ? a : b, revision: 1,
-    });
     const result = calculateStandings(list, [
       makeMatch('1', 'team-1', 'team-2', 6, 4),
       makeMatch('2', 'team-2', 'team-3', 6, 1),
     ]);
     expect(result[0].teamId).toBe('team-1');
     expect(result[0].wins).toBe(1);
+  });
+
+  it('для трёх пар сначала использует разницу геймов', () => {
+    const result = calculateStandings(teams(3), [
+      makeMatch('1', 'team-1', 'team-2', 6, 0),
+      makeMatch('2', 'team-2', 'team-3', 6, 4),
+      makeMatch('3', 'team-3', 'team-1', 6, 4),
+    ]);
+    expect(result.map((row) => row.teamId)).toEqual(['team-1', 'team-3', 'team-2']);
+    expect(result.map((row) => row.gameDifference)).toEqual([4, 0, -4]);
+  });
+
+  it('после равной разницы геймов использует число выигранных геймов', () => {
+    const result = calculateStandings(teams(3), [
+      makeMatch('1', 'team-1', 'team-2', 6, 4),
+      makeMatch('2', 'team-2', 'team-3', 4, 2),
+      makeMatch('3', 'team-3', 'team-1', 2, 0),
+    ]);
+    expect(result.map((row) => row.teamId)).toEqual(['team-2', 'team-1', 'team-3']);
+    expect(result.map((row) => row.gameDifference)).toEqual([0, 0, 0]);
+    expect(result.map((row) => row.gamesWon)).toEqual([8, 6, 4]);
+  });
+
+  it('применяет личную встречу, если после разницы геймов остаются две пары', () => {
+    const result = calculateStandings(teams(3), [
+      makeMatch('1', 'team-1', 'team-2', 6, 4),
+      makeMatch('2', 'team-2', 'team-3', 6, 5),
+      makeMatch('3', 'team-3', 'team-1', 6, 3),
+    ]);
+    expect(result.map((row) => row.teamId)).toEqual(['team-3', 'team-1', 'team-2']);
+    expect(result[1].gameDifference).toBe(result[2].gameDifference);
+    expect(result[1].gamesWon).toBeLessThan(result[2].gamesWon);
+  });
+
+  it('применяет личную встречу, если после числа выигранных геймов остаются две пары', () => {
+    const result = calculateStandings(teams(3), [
+      makeMatch('1', 'team-1', 'team-2', 6, 4),
+      makeMatch('2', 'team-2', 'team-3', 4, 2),
+      makeMatch('3', 'team-3', 'team-1', 4, 2),
+    ]);
+    expect(result.map((row) => row.teamId)).toEqual(['team-1', 'team-2', 'team-3']);
+    expect(result[0].gamesWon).toBe(result[1].gamesWon);
+  });
+
+  it('назначает одинаковое место и требует тай-брейк при полном равенстве трёх пар', () => {
+    const result = calculateStandings(teams(3), [
+      makeMatch('1', 'team-1', 'team-2', 6, 4),
+      makeMatch('2', 'team-2', 'team-3', 6, 4),
+      makeMatch('3', 'team-3', 'team-1', 6, 4),
+    ]);
+    expect(result.map((row) => row.place)).toEqual([1, 1, 1]);
+    expect(result.every((row) => row.requiresTiebreak)).toBe(true);
+  });
+
+  it('не требует дополнительный тай-брейк до завершения полного круга', () => {
+    const result = calculateStandings(teams(3), []);
+    expect(result.map((row) => row.place)).toEqual([1, 1, 1]);
+    expect(result.some((row) => row.requiresTiebreak)).toBe(false);
   });
 });
